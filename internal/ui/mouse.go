@@ -114,6 +114,8 @@ func (a *App) handleMouse(m tea.MouseMsg) tea.Cmd {
 		return a.activityMouse(ev)
 	case a.trashScr != nil:
 		return a.trashMouse(ev)
+	case a.pkgScr != nil:
+		return a.pkgMouse(ev)
 	case a.live != nil:
 		return a.liveMouse(ev)
 	case a.showHelp:

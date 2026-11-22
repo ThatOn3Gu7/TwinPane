@@ -41,6 +41,9 @@ const (
 	dlgVideoExists
 	dlgVideoProgress
 
+	// packages (I): the plan confirmation, before anything is run
+	dlgPkgPlan
+
 	// phase 6
 	dlgMenu      // context menu (M)
 	dlgBookmarks // bookmark list (b)

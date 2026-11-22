@@ -78,6 +78,8 @@ func (a *App) hints() (items []barItem, pinned *barItem) {
 		return a.activityHints(), nil
 	case a.trashScr != nil:
 		return a.trashHints(), nil
+	case a.pkgScr != nil:
+		return a.pkgHints(), nil
 	case a.live != nil:
 		return a.liveHints(), nil
 	case a.showHelp:
@@ -191,6 +193,9 @@ func (a *App) browseHints() []barItem {
 		}
 		if video.HasVideoExt(cur.Name) {
 			out = append(out, a.bind("browse.video", "video")) // shrink or repackage with FFmpeg
+		}
+		if _, ok := a.pkgFormatFor(cur.Name); ok {
+			out = append(out, a.bind("browse.packages", "install")) // shows the command first
 		}
 	}
 	hidden := "show hidden"

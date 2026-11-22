@@ -63,6 +63,7 @@ const (
 	SecFolderSize  = "folderSize"
 	SecLive        = "live"
 	SecTrash       = "trash"
+	SecPkgs        = "packages"
 )
 
 // sectionTitles name the sections in the generated file's "about" text and in
@@ -88,6 +89,7 @@ var sectionTitles = map[string]string{
 	SecFolderSize:  "folder-size analysis",
 	SecLive:        "the live progress window",
 	SecTrash:       "the trash",
+	SecPkgs:        "the Packages screen",
 }
 
 // actions is the registry. Order matters twice: it is the order of the file
@@ -135,6 +137,7 @@ var actions = []Action{
 	{Name: "browse.extractAll", Section: SecBrowse, Keys: []string{"X"}, Desc: "extract all (in an archive)", Label: "X", Hint: "unpacks everything in the archive that is open"},
 	{Name: "browse.compress", Section: SecBrowse, Keys: []string{"z"}, Desc: "compress (ZIP/TAR/7Z)", Label: "z", Hint: "packs the marked entries (or the one under the cursor) into an archive"},
 	{Name: "browse.video", Section: SecBrowse, Keys: []string{"V"}, Desc: "convert video (shrink / repackage)", Label: "V", Hint: "re-encodes a video smaller with FFmpeg, or repackages it into MP4 without re-encoding"},
+	{Name: "browse.packages", Section: SecBrowse, Keys: []string{"I"}, Desc: "packages: install or remove", Label: "I", Hint: "opens the Packages screen, or installs the package file under the cursor (deb, rpm, AppImage, msi)"},
 	{Name: "browse.openExternal", Section: SecBrowse, Keys: []string{"o"}, Desc: "open in default app", Label: "o", Hint: "opens the file in the app that handles it outside TwinPane"},
 	{Name: "browse.openWith", Section: SecBrowse, Keys: []string{"O"}, Desc: "open with (choose)", Label: "O", Hint: "asks which installed program to open the file with"},
 	{Name: "browse.menu", Section: SecBrowse, Keys: []string{"M"}, Desc: "menu of actions", Label: "M", Hint: "shows the action menu for the entry under the cursor"},
@@ -287,6 +290,23 @@ var actions = []Action{
 	{Name: "trash.empty", Section: SecTrash, Keys: []string{"x"}, Desc: "empty the trash", Hint: "deletes everything in the trash after a confirmation"},
 	{Name: "trash.refresh", Section: SecTrash, Keys: []string{"ctrl+l"}, Desc: "reload the trash", Hint: "reads the trash folder again"},
 	{Name: "trash.help", Section: SecTrash, Keys: []string{"?"}, Desc: "help", Hint: "shows the key reference"},
+	// ---- the Packages screen -----------------------------------------------
+	{Name: "packages.close", Section: SecPkgs, Keys: []string{"esc", "I"}, Desc: "close the Packages screen", Label: "Esc", Essential: true, Hint: "leaves the screen; a running action keeps going in the task list"},
+	{Name: "packages.up", Section: SecPkgs, Keys: []string{"up", "k"}, Desc: "previous package", Label: "↑/k", Hint: "moves the highlight up the list"},
+	{Name: "packages.down", Section: SecPkgs, Keys: []string{"down", "j"}, Desc: "next package", Label: "↓/j", Hint: "moves the highlight down the list"},
+	{Name: "packages.pageUp", Section: SecPkgs, Keys: []string{"pgup", "ctrl+b"}, Desc: "page up", Label: "PgUp", Hint: "moves the highlight up by a page"},
+	{Name: "packages.pageDown", Section: SecPkgs, Keys: []string{"pgdown", "ctrl+f"}, Desc: "page down", Label: "PgDn", Hint: "moves the highlight down by a page"},
+	{Name: "packages.first", Section: SecPkgs, Keys: []string{"home", "g"}, Desc: "first package", Label: "Home/g", Hint: "jumps to the first package in the list"},
+	{Name: "packages.last", Section: SecPkgs, Keys: []string{"end", "G"}, Desc: "last package", Label: "End/G", Hint: "jumps to the last package in the list"},
+	{Name: "packages.tab", Section: SecPkgs, Keys: []string{"tab"}, Desc: "installed / repositories", Label: "Tab", Hint: "switches between the installed packages and the repository search"},
+	{Name: "packages.filter", Section: SecPkgs, Keys: []string{"u"}, Desc: "type in the filter / search field", Label: "u", Hint: "gives the keyboard to the field, so a package name can be typed"},
+	{Name: "packages.remove", Section: SecPkgs, Keys: []string{"d", "f8"}, Desc: "remove the selected package", Label: "d/F8", Hint: "shows the remove command and asks before running it"},
+	{Name: "packages.refresh", Section: SecPkgs, Keys: []string{"r", "ctrl+l"}, Desc: "reload", Label: "r", Hint: "reads the installed list again, or repeats the search"},
+	{Name: "packages.update", Section: SecPkgs, Keys: []string{"U"}, Desc: "refresh the package lists", Label: "U", Hint: "runs the manager's update step, after showing the command"},
+	{Name: "packages.upgrade", Section: SecPkgs, Keys: []string{"ctrl+u"}, Desc: "upgrade every package", Label: "^U", Hint: "upgrades the installed packages, after showing the command"},
+	{Name: "packages.query", Section: SecPkgs, Keys: []string{"enter"}, Desc: "search the repositories", Label: "Enter", Hint: "searches with what was typed on the repositories tab"},
+	{Name: "packages.install", Section: SecPkgs, Keys: []string{"i", "ctrl+n"}, Desc: "install the package by name", Label: "i", Hint: "installs what was typed on the repositories tab, after showing the command"},
+	{Name: "packages.help", Section: SecPkgs, Keys: []string{"?"}, Desc: "help", Label: "?", Hint: "shows the key reference"},
 
 	// ---- properties --------------------------------------------------------
 	{Name: "props.close", Section: SecProps, Keys: []string{"esc"}, Desc: "close without applying", Essential: true, Hint: "closes Properties without saving the changes"},

@@ -32,6 +32,7 @@ cmd/twinpane ──► internal/ui ──► internal/panel ──► internal/f
 | `keybinding` | `keybinding.json`: the registry of every action (name, section, default keys, help text and compact label), the key parser that turns `ctrl+l`/`alt+left` into canonical `tea.KeyMsg` strings, and the loader that merges overrides, warns about unknown names, unusable keys and duplicates inside one section, and never overwrites a damaged or newer file. `Set` answers `Matches`/`Primary`/`Label` for the interface. | stdlib, `bookmarks` (config dir) |
 | `history` | Operation history (`history.json`): one session per launch, newest-first operations, statuses including `interrupted`, retention pruning that never drops the running session, atomic replacement and `corrupt-<timestamp>` recovery. Read-only helpers feed the Tasks screen. | stdlib, `bookmarks` (config dir) |
 | `activity` | The activity log: an append-only NDJSON store (`Log`), the redactor, the rotation/age policy, entry decoding with malformed-line recovery, and the category/level/query filters the viewer reuses. | stdlib, `bookmarks` (config dir) |
+| `pkgs` | Package management with the system's own programs: detection from `os-release`/`$PATH`/Termux, a plan of `Command{Argv, NeedsRoot, Why}` per manager (apt/dpkg, pacman, dnf/rpm, apk, Termux `pkg`, `msiexec`), file-format dispatch (AppImage is copied, not installed), per-manager installed lists, and a runner that executes the planned commands in their own process group and records the transcript. No UI imports. | stdlib, `fsys`, `ops`, `proc` |
 | `dircompare` | Directory comparison: the two-folder scan, entry kinds, optional SHA-256 verification of matching files, and the copy-only sync plan (never a deletion). No UI imports. | stdlib, `fsys` |
 | `ui` | Root `tea.Model`: owns two panels, routes keys to the active one, lays out the screen, and renders the title, status line, footer and help. Phase 2 adds dialogs (`dialog.go`, `input.go`), operation sessions (`fileops.go`) and editor launching (`edit.go`). | everything above |
 
@@ -674,6 +675,51 @@ Four new packages with no UI dependency. The TUI code lives in four
   action menu. The defaults live in `settings.VideoPrefs`
   (`video.tool/mode/quality/width`), and Settings → *Video* shows the detected
   program with its version.
+
+### Packages (`internal/pkgs`, `ui/pkgsview.go`)
+- `pkgs.go`: detection and plans, no UI import. Detection is a pure function of
+  an injected environment (`Env{GOOS, Getenv, LookPath, ReadFile, Geteuid}`) so
+  every distribution is testable without the program installed: Termux
+  (`TERMUX_VERSION`, `PREFIX` containing `/com.termux/`, `GOOS=android`) →
+  Windows (`msiexec`) → `os-release` (`ID`/`ID_LIKE`, matched
+  case-insensitively against the raw file so `PRETTY_NAME` keeps its case) →
+  the programs on `$PATH` in an order that cannot be confused (`apk`,
+  `pacman`, `apt`, `dnf`/`rpm`). The elevation program is looked up once
+  (`sudo`, `doas`, `pkexec`) and none is needed when the effective user is
+  root.
+- **A plan is data**: `Plan{Action, Commands, NeedsFile}` with
+  `Command{Argv, NeedsRoot, Why}`. `Plan.String(sudo)`, the confirmation
+  dialog and `Run` all read the same commands, and `Run` executes them in
+  order, stopping at the first failure, with no shell and `sys.Sudo` in front
+  of the ones that carry `NeedsRoot`.
+- **Files are matched to the manager** (`Manager.accepts`), so a `.rpm` on a
+  Debian system is a refusal naming the format that system takes, not a
+  failing subprocess. An AppImage bypasses the manager: the plan is a
+  `install -Dm 0755` into `UserAppsDir()`, never elevated.
+- `run.go`: `Installed` is one subprocess per manager (`dpkg-query -W`,
+  `pacman -Q`, `rpm -qa`, `apk info -v`) parsed per manager; `Run` captures
+  each command through an `os.Pipe` (one reader goroutine, bounded buffer, the
+  tail kept), starts it in its own process group with `proc.Start` and kills
+  the group on cancel, and records every command as a `$ …` heading so the
+  task's details read like a terminal session. The child environment strips
+  `LANG`, `LC_ALL`, `DEBIAN_FRONTEND` and `DNF*` and sets
+  `DEBIAN_FRONTEND=noninteractive`, `DNF_NONINTERACTIVE=1`, `LC_ALL=C.UTF-8`,
+  `TERM=dumb`, so a manager cannot open a full-screen question into a pipe.
+- UI: a full-body overlay (`uiState.pkgs`) with two tabs — the installed list
+  (filter field, remove, reload) and the repository query (search, install by
+  name, refresh lists, upgrade). Letters act on the list on both halves and
+  `u` puts the cursor in the field: a field that always listened would swallow
+  `d` (remove), and a key that always acted would make a package called
+  "install" impossible to type. The confirmation is `dlgPkgPlan`, showing the
+  numbered commands with the elevation program, one line of reason each and a
+  `Program` line with the full path of every program; the same dialog serves
+  `I` on a package file in the panels. A confirmed plan is an ordinary
+  `opSession` with the usual hooks, so it appears in the task list, is
+  cancellable there or with `Ctrl+C`, and reports through one `taskResult`
+  notification; closing the screen does not cancel it. The detected system
+  and the elevation program are named in the screen's top-right corner, and
+  the installed list is re-read after a successful install, removal or
+  upgrade.
 
 ### Bookmarks (`internal/bookmarks`, `ui/places.go`)
 - `ConfigDir`: `$TWINPANE_CONFIG_DIR`, then `os.UserConfigDir()/twinpane`,

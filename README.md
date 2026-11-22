@@ -111,6 +111,22 @@ The [user guide](docs/USER_GUIDE.md) describes every feature in detail.
 - Properties (`P`): size, times, owner, symbolic-link target, and permission
   editing on filesystems that support it.
 
+**Packages**
+- `I` installs a package file under the cursor (`.deb`, `.rpm`,
+  `.pkg.tar.*`, `.apk`, `.msi`/`.exe`, AppImage), or opens the **Packages
+  screen**: the installed packages with a filter and remove, and a repository
+  search with install, a list refresh and an upgrade.
+- Every action shows its **exact command lines first** — numbered, with the
+  elevation program and the full path of each program — and runs only after
+  that plan is confirmed. There is no "always allow" and no remembered answer.
+  TwinPane uses the system's own package manager (apt/dpkg, pacman, dnf/rpm,
+  apk, Termux `pkg`, `msiexec`) and never writes to a system directory itself;
+  an AppImage goes to `~/Applications` with no elevation, and a package file
+  that does not fit the system is refused with the reason.
+- A confirmed action is a normal background task: in the task list,
+  cancellable, watchable with `w`, reported as one notification — and leaving
+  the screen with `Esc` does not cancel it.
+
 **Background tasks and operation history**
 - Long-running file operations continue in the background. `t` opens one
   continuous list: active tasks with live progress, this run's finished tasks,
@@ -624,6 +640,7 @@ twinpane --version
 | `h` | hidden files | `P` | properties |
 | `D` / `A` | compare folders / analyze sizes | `t` / `T` | tasks & operation history / the trash (restore, delete for good, empty) |
 | `L` | activity log (what TwinPane did) | `F9` / `Ctrl+S` | settings |
+| `I` | packages: install a package file, or open the Packages screen | `V` ³ | video: shrink or repackage with FFmpeg |
 | `b` / `B` | bookmarks / add | `M` | action menu |
 | `i` | storage | `?` / `F1` | help (with `/` filter) |
 | `~` | home folder | `q` / `F10` | quit when idle; active tasks must finish or be cancelled |
@@ -634,7 +651,8 @@ twinpane --version
 ¹ New in v0.8.0; since v0.10.0, `n` opens the New file / New folder menu and
 `F7` keeps creating a folder directly. ² New in v0.10.0: each panel keeps its
 own navigation history (cursor restored, separate from bookmarks), and remote
-text files open in the read-only viewer.
+text files open in the read-only viewer. ³ New in v0.11.0: `I` shows the exact
+command before anything is installed or removed, and never remembers an answer.
 
 The [user guide](docs/USER_GUIDE.md#keyboard-controls) lists every key,
 including those of the viewer, dialogs, search and bulk rename.
@@ -827,6 +845,7 @@ TwinPane/
 │   ├── activity/          activity log: redaction, filters, append-only store
 │   ├── cloud/             rclone remotes: listing, transfers, previews
 │   ├── fileext/           New file's extension catalogue and naming rules
+│   ├── pkgs/              package managers: detection, plans, installed lists, runs
 │   ├── storage/           filesystem capacity and mounts
 │   ├── foldersize/        bounded, cancellable recursive local scanner
 │   ├── proc/              starts programs without Android-forbidden system calls

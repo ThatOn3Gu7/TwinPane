@@ -20,6 +20,25 @@ its own — because TwinPane keeps the trash itself, with a screen (`T`) to put
 things back and a retention that cleans up on its own.
 
 ### Added
+- **Installing system packages (`I`).** `I` on a package file (`.deb`,
+  `.rpm`, `.pkg.tar.*`, `.apk`, `.msi`/`.exe`, AppImage) installs that file;
+  `I` anywhere else opens the **Packages screen**, which lists the installed
+  packages with a filter and remove, and searches the repositories by name with
+  install, a list refresh and an upgrade. Every action is first a plan: the
+  exact command lines, numbered, with the elevation program in front of the
+  ones that need it and the full path of each program, and nothing runs until
+  that plan is confirmed — there is no "always allow" and no remembered
+  answer. TwinPane runs the system's own package manager (apt/dpkg, pacman,
+  dnf/rpm, apk, Termux `pkg`, `msiexec`), detected from os-release and the
+  programs on `$PATH`, and never writes to a system directory itself. An
+  AppImage is copied to `~/Applications` with no elevation; a package file
+  that does not belong to the system is refused with the reason. A confirmed
+  action is an ordinary background task — in the task list, cancellable,
+  watchable with `w`, reported as one notification when it ends — and leaving
+  the screen with `Esc` does not cancel it. The password prompt of `sudo`,
+  `doas` or `pkexec` appears in the task's output, because TwinPane keeps the
+  terminal.
+
 - **Video conversion with FFmpeg (`V`).** A video file under the cursor — or a
   marked set, joined into one — opens a small dialog with three choices:
   **Shrink** re-encodes to H.264/AAC at one of three qualities and, if asked,

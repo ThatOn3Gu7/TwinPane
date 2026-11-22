@@ -41,8 +41,8 @@ type KeyMap struct {
 	Cancel, Tasks, Help, Quit, Settings                Binding
 
 	// Phase 5
-	Properties, View                Binding
-	Extract, ExtractAll, Zip, Video Binding
+	Properties, View                          Binding
+	Extract, ExtractAll, Zip, Video, Packages Binding
 
 	// Phase 6
 	OpenExt, OpenWith, Menu Binding
@@ -125,6 +125,7 @@ func keyMapFrom(s *keybinding.Set) KeyMap {
 		ExtractAll: b("browse.extractAll", "extract all (in a ZIP)"),
 		Zip:        b("browse.compress", "compress (ZIP/TAR/7Z…)"),
 		Video:      b("browse.video", "video: shrink or repackage"),
+		Packages:   b("browse.packages", "install packages"),
 
 		OpenExt:   b("browse.openExternal", "open in default app"),
 		OpenWith:  b("browse.openWith", "open with… (choose)"),
@@ -157,7 +158,7 @@ func (k KeyMap) helpSections() [2][]helpSection {
 			{"Archives", []Binding{
 				{Help: "⏎ on .zip", Desc: "browse (no extraction)"},
 				{Help: "⌫ / Esc", Desc: "leave the archive"},
-				k.Extract, k.ExtractAll, k.Zip, k.Video}},
+				k.Extract, k.ExtractAll, k.Zip, k.Video, k.Packages}},
 			{"Open & places", []Binding{k.Menu, k.OpenExt, k.OpenWith, k.Bookmarks, k.Bookmark, k.Storage}},
 			{"Tasks & history (t)", []Binding{
 				{Help: "⏎ / w", Desc: "watch live progress"},

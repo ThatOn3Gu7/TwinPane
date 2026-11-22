@@ -64,6 +64,7 @@ func (a *App) menuEntries() (title string, entries []menuEntry) {
 		}
 		add(menuEntry{label: "Leave the archive", action: "browse.cancel"})
 		add(menuEntry{label: "Bookmarks…", action: "browse.bookmarks"})
+		add(menuEntry{label: "Packages…", detail: "install, remove, browse", action: "browse.packages"})
 		add(menuEntry{label: "Storage info", action: "browse.storage"})
 		add(trashMenuEntry())
 		add(settingsMenuEntry())
@@ -149,6 +150,11 @@ func (a *App) menuEntries() (title string, entries []menuEntry) {
 		if len(targets) == 1 && !targets[0].IsDir && video.HasVideoExt(targets[0].Name) {
 			add(menuEntry{label: "Video…", detail: "shrink or repackage with FFmpeg", action: "browse.video"})
 		}
+		if len(targets) == 1 && !targets[0].IsDir {
+			if f, ok := a.pkgFormatFor(targets[0].Name); ok {
+				add(menuEntry{label: "Install " + f.Name + "…", detail: "shows the command first", action: "browse.packages"})
+			}
+		}
 		if file && canExtract(e.Path) {
 			add(menuEntry{label: "Extract to folder…", action: "browse.extract"})
 		}
@@ -173,6 +179,7 @@ func (a *App) menuEntries() (title string, entries []menuEntry) {
 		add(menuEntry{label: "Bookmark this folder", action: "browse.bookmark"})
 	}
 	add(menuEntry{label: "Bookmarks…", action: "browse.bookmarks"})
+	add(menuEntry{label: "Packages…", detail: "install, remove, browse", action: "browse.packages"})
 	add(menuEntry{label: "Storage info", action: "browse.storage"})
 	add(menuEntry{label: "Analyze folder sizes", action: "browse.folderSize"})
 	add(trashMenuEntry())

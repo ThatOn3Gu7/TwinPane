@@ -444,6 +444,11 @@ func (a *App) handleOpMsg(msg tea.Msg) (tea.Cmd, bool) {
 			return a.finishVideo(s, m.res), true
 		}
 		return nil, true
+	case opPkgDoneMsg:
+		if s := lookup(m.id); s != nil && s.active() {
+			return a.finishPkg(s, m.res), true
+		}
+		return nil, true
 	case opCloudDoneMsg:
 		if s := lookup(m.id); s != nil && s.active() {
 			return a.finishCloudOp(s, m), true

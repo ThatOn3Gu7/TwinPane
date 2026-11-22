@@ -26,6 +26,7 @@ import (
 	"github.com/ThatOn3Gu7/TwinPane/internal/opener"
 	"github.com/ThatOn3Gu7/TwinPane/internal/ops"
 	"github.com/ThatOn3Gu7/TwinPane/internal/panel"
+	"github.com/ThatOn3Gu7/TwinPane/internal/pkgs"
 	"github.com/ThatOn3Gu7/TwinPane/internal/proc"
 	"github.com/ThatOn3Gu7/TwinPane/internal/search"
 	"github.com/ThatOn3Gu7/TwinPane/internal/settings"
@@ -232,8 +233,15 @@ type App struct {
 	videoQuality   int
 	videoWidth     int
 	videoProgress  *videoProgressState
-	bookmarks      *bookmarks.Store
-	bookmarksErr   error // why the bookmarks could not be loaded
+
+	// packages (pkgsview.go): the Packages screen, the task started by a
+	// package-file install that runs without it, and the detection override
+	// the tests use (nil means "ask the system").
+	pkgScr       *pkgsView
+	pkgRunID     int
+	pkgDetect    func() pkgs.System
+	bookmarks    *bookmarks.Store
+	bookmarksErr error // why the bookmarks could not be loaded
 
 	// phase 9
 	sourcesSeq int // the Sources picker's latest remote listing
@@ -869,6 +877,12 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case bulkDoneMsg:
 		return a, a.bulkDone(msg)
 
+	case pkgsLoadedMsg:
+		if a.pkgScr != nil {
+			a.pkgScr.applyLoaded(msg)
+		}
+		return a, nil
+
 	case trashSweptMsg:
 		return a, a.trashSwept(msg)
 
@@ -937,6 +951,9 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if a.dialog == nil && a.trashScr != nil {
 			return a, a.trashKey(msg)
+		}
+		if a.dialog == nil && a.pkgScr != nil {
+			return a, a.pkgKey(msg)
 		}
 		// A notification is dismissed with Esc where Esc means nothing else.
 		// Everywhere else Esc keeps its own meaning (closing the task list, a
@@ -1036,6 +1053,7 @@ type uiState struct {
 	comparison                              *comparisonView
 	folderSize                              *folderSizeView
 	trash                                   bool
+	pkgs                                    bool
 }
 
 func (a *App) uiState() uiState {
@@ -1045,7 +1063,7 @@ func (a *App) uiState() uiState {
 		busy:     a.busy(), quitting: a.quitting, editing: a.editing, help: a.showHelp,
 		inputBox: a.dialog != nil && (a.dialog.input != nil || a.dialog.filter != nil), viewer: a.viewer, props: a.props,
 		comparison: a.comparison, folderSize: a.folderSize, activity: a.actView != nil,
-		trash: a.trashScr != nil,
+		trash: a.trashScr != nil, pkgs: a.pkgScr != nil,
 	}
 }
 
@@ -1059,6 +1077,9 @@ func (a *App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if a.trashScr != nil {
 		return a, a.trashKey(msg)
+	}
+	if a.pkgScr != nil {
+		return a, a.pkgKey(msg)
 	}
 	if a.is("browse.interrupt", msg) {
 		if s := a.tasks.latestActive(); s != nil {
@@ -1229,6 +1250,11 @@ func (a *App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return a, a.beginZip()
 	case k.Video.Matches(msg):
 		return a, a.beginVideo()
+	case k.Packages.Matches(msg):
+		if a.pkgFileUnderCursor(a.ActivePanel()) {
+			return a, a.openPackageFile()
+		}
+		return a, a.openPackages()
 	case k.OpenExt.Matches(msg):
 		return a, a.openExternal()
 	case k.OpenWith.Matches(msg):
@@ -1303,6 +1329,8 @@ func (a *App) View() string {
 		body = a.taskViewRender(a.height - 3)
 	case a.trashScr != nil:
 		body = a.trashViewRender(a.height - 3)
+	case a.pkgScr != nil:
+		body = a.pkgViewRender(a.height - 3)
 	case a.actView != nil:
 		body = a.activityRender(a.height - 3)
 	case a.viewer != nil:

@@ -1812,6 +1812,76 @@ Keys in the dialog: `↑`/`↓` mode, `PgUp`/`PgDn` quality, `Ctrl+↑`/`Ctrl+�
 size, `Enter` start, `Esc` cancel. The mode, quality and size are remembered
 in `settings.json`.
 
+## Packages (`I`)
+
+`I` is the one place where TwinPane changes the machine rather than the files
+on it, so it behaves differently from every other action: **nothing runs until
+the exact command line is on the screen and you say yes.** There is no "always
+allow" and no remembered answer; every install, removal, refresh and search
+shows its plan again.
+
+What `I` does depends on what is under the cursor:
+
+- **a package file** (`.deb`, `.rpm`, `.pkg.tar.zst`/`.xz`/`.gz`, `.apk`,
+  `.msi`, `.exe`, `.AppImage`) — the plan for installing that one file, shown
+  over the panels. Nothing else is opened.
+- **anything else** — the **Packages screen**, with two halves:
+
+| Half | What it does |
+|---|---|
+| **Installed** | every installed package with its version and installed size, a filter (`u` types, `Enter` finishes, `Esc` leaves the field), `d` to remove, `r` to read the list again. |
+| **Repositories** | a `Find:` field: `Enter` searches the repositories and `i` installs — each after its command is shown — `U` refreshes the package lists, `Ctrl+U` upgrades what is installed. |
+
+`Tab` switches halves, `Esc` closes, `?` is the key reference. The screen
+names the system it detected in its top-right corner (`Debian · dpkg / apt ·
+sudo`), so you can see what it is about to run before you ask it to.
+
+**The plan is the confirmation.** Every action opens the same dialog: the
+commands, in order, numbered, with the elevation program in front of the ones
+that need it, one line of explanation each, and a `Program` line naming the
+full path of each program. `y` runs it, `Esc` cancels; nothing runs otherwise.
+Before anything is elevated the dialog also says that `sudo` (or `doas`, or
+`pkexec`) will ask for the password **in the task's output**, because TwinPane
+keeps the terminal: the prompt is visible and answerable, it just is not a
+separate window.
+
+**What is used, per system.** TwinPane runs the package manager the machine
+already has; it never writes to a system directory itself and never fakes a
+package.
+
+| System | File | Install / remove | Lists | Refresh / upgrade |
+|---|---|---|---|---|
+| Debian, Ubuntu, Mint, Kali | `apt install -y FILE` | `apt install -y NAME`, `apt remove -y` | `dpkg-query` | `apt update`, `apt upgrade -y` |
+| Arch, Manjaro, EndeavourOS | `pacman -U --noconfirm FILE` | `pacman -S`, `pacman -R` | `pacman -Q` | `pacman -Sy`, `pacman -Su` |
+| Fedora, openSUSE, RHEL | `dnf install -y FILE` (else `rpm -Uvh`) | `dnf install`, `dnf remove` | `rpm -qa` | `dnf makecache`, `dnf upgrade` |
+| Alpine, postmarketOS | `apk add --allow-untrusted FILE` | `apk add`, `apk del` | `apk info -v` | `apk update`, `apk upgrade` |
+| Termux | `dpkg -i FILE` | `pkg install`, `pkg uninstall` | `dpkg-query` | `pkg update`, `pkg upgrade` |
+| Windows | `msiexec /i FILE` | `msiexec /x` | — | — |
+
+- **An AppImage is not a package**: it is one executable, so the plan copies
+  it into `~/Applications` and makes it executable — no elevation at all, and
+  the dialog says so.
+- **A file that does not belong to this system is refused** with the reason
+  and the format it does take (`.rpm` on a Debian machine, for instance),
+  rather than handed to a program that would fail confusingly.
+- **A name is checked before a command is built**, so a typo is a refusal on
+  the screen and not an argument to `apt`.
+
+**How it runs.** A confirmed plan becomes an ordinary background task: it
+appears in the task list (`t`) with the commands and their output, `w` watches
+it live, `Ctrl+C` cancels the latest one, and leaving the screen with `Esc`
+does **not** stop it — the task list keeps it until it ends, and the outcome
+arrives as one notification. The last few lines of output stay under the
+list; `w` shows the whole thing. The environment is set so no program waits
+for an answer it cannot show (`DEBIAN_FRONTEND=noninteractive`,
+`DNF_NONINTERACTIVE=1`, `TERM=dumb`), the plan stops at the first failure, and
+a search that prints nothing says so instead of pretending it succeeded.
+
+TwinPane does not replace the package manager: there is no dependency
+resolution of its own, no repository configuration and no download. If a
+package is already installed, or needs something that is missing, the
+manager's own explanation is in the output, verbatim, in the task's details.
+
 ## Settings screen
 
 `F9`, `Ctrl+S` and **Settings…** in the action menu (`M`, or a tap on the
@@ -1931,6 +2001,7 @@ disables tips whatever the screen says.
 | `X` | extract the whole archive (in an archive) |
 | `z` | **compress** the selection / item under the cursor: ZIP, 7Z, TAR, TAR.GZ, TAR.XZ, TAR.ZST, TAR.BZ2, TAR.LZ4, GZIP, XZ, ZSTD, BZIP2, LZ4 |
 | `V` | **video**: shrink or repackage a video with FFmpeg (see [Video conversion](#video-conversion-v)) |
+| `I` | **packages**: install the package file under the cursor, or open the Packages screen (see [Packages](#packages-i)) |
 | `o` | **open** the file in its default app (Termux: `termux-open`; desktop: `xdg-open`) |
 | `O` | **open with…**: other apps, Share (Termux), viewer, editor, Run a program… |
 | `M` | **menu** of the actions for the item / selection (touch: tap the TwinPane title) |
