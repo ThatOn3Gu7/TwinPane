@@ -642,6 +642,39 @@ Four new packages with no UI dependency. The TUI code lives in four
   Changing the format regenerates an automatic path or swaps the extension of
   an edited one.
 
+### Video conversion (`internal/video`, `ui/video.go`)
+- `video.go`: the data and the detection. `Mode` is `shrink` (re-encode
+  H.264/AAC) or `repackage` (stream copy into MP4 with `+faststart`);
+  `Qualities` is the CRF ladder (20/23/28) and `ScaleChoices` the optional
+  longest-side cap (1080/720/480, `force_original_aspect_ratio=decrease`, even
+  sides, never enlarging). `Detect(lookPath, custom)` prefers the path from
+  Settings, then every name in `Tools` on `$PATH`, and runs the program once
+  (`-version`) for the version; `Capability.Check(n)` refuses what it cannot
+  do. `Request`/`Result`/`FileResult` mirror the compression ones so the UI
+  and the task list can treat both alike.
+- `run.go`: `Run(ctx, Request, ops.Hooks) Result`. It validates first (absolute
+  paths, `.mp4`, never the source, one source for a repackage), probes each
+  source with `ffprobe` (`-show_entries …`), reserves a temporary file in the
+  destination folder, then starts FFmpeg with `proc.Start` (no shell, its own
+  process group) as `ffmpeg -nostdin -hide_banner -loglevel error -progress
+  pipe:1 -stats_period 0.3 -y -i SRC … -movflags +faststart OUT`. Progress is
+  `out_time_ms` against the probed duration, re-expressed as
+  `ops.Progress{Phase: "compressing", ByteOnly: true}`, the shape the existing
+  progress dialog already renders. Several sources are joined through the
+  concat demuxer (a temporary list with single quotes escaped). Only a
+  successful exit publishes the file (`ops.PlaceFile`, honouring `Overwrite`);
+  cancel kills the group and every path removes the temporary file. Stdout is
+  drained with the same two-second grace the 7-Zip backend uses, so a helper
+  holding the pipe cannot hang the job.
+- UI: `ui/video.go` is the dialog (`dlgVideo`, three `selector` rows — mode,
+  quality, size — and a file-name field), `ui/video_progress.go` the progress
+  window and completion summary (`dlgVideoProgress`), sharing the bar, the
+  cancel rules and the pulse with `compress_progress.go`. `V`
+  (`browse.video`) is advertised only for video files, in the hint bar and the
+  action menu. The defaults live in `settings.VideoPrefs`
+  (`video.tool/mode/quality/width`), and Settings → *Video* shows the detected
+  program with its version.
+
 ### Bookmarks (`internal/bookmarks`, `ui/places.go`)
 - `ConfigDir`: `$TWINPANE_CONFIG_DIR`, then `os.UserConfigDir()/twinpane`,
   then `~/.twinpane`. `Store` keeps `[]Bookmark{Name, Path}` in

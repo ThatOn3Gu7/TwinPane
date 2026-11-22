@@ -30,6 +30,7 @@ import (
 	"github.com/ThatOn3Gu7/TwinPane/internal/search"
 	"github.com/ThatOn3Gu7/TwinPane/internal/settings"
 	"github.com/ThatOn3Gu7/TwinPane/internal/theme"
+	"github.com/ThatOn3Gu7/TwinPane/internal/video"
 )
 
 const (
@@ -218,8 +219,21 @@ type App struct {
 	archiveHint  *archiveHintCache   // cached ZIP/TAR browse support for the current file
 	lastFormat   compress.ID         // format chosen last in the compress dialog
 	formatLevels map[compress.ID]int // level index chosen per format
-	bookmarks    *bookmarks.Store
-	bookmarksErr error // why the bookmarks could not be loaded
+
+	// video conversion (video.go): the program to use ("" = $PATH), the last
+	// mode and the last quality/size choices, then the progress window's own
+	// state while a job runs.
+	ffmpegPath string
+	// ffmpegCap is the detection result for ffmpegPath, cached because
+	// detecting runs the program once to read its version.
+	ffmpegDetected *video.Capability
+	ffmpegCapPath  string
+	lastVideoMode  video.Mode
+	videoQuality   int
+	videoWidth     int
+	videoProgress  *videoProgressState
+	bookmarks      *bookmarks.Store
+	bookmarksErr   error // why the bookmarks could not be loaded
 
 	// phase 9
 	sourcesSeq int // the Sources picker's latest remote listing
@@ -448,6 +462,13 @@ func (a *App) applyPreferences(p settings.Preferences) {
 	a.tipsPref, a.mousePref = p.Editor.Tips, p.Mouse
 	a.viewerWrap, a.viewerNums = p.Viewer.Wrap, p.Viewer.Numbers
 	a.lastFormat = compress.ID(p.Compress.Format)
+	a.ffmpegPath = p.Video.Tool
+	a.lastVideoMode = video.Mode(p.Video.Mode)
+	if a.lastVideoMode != video.Repackage {
+		a.lastVideoMode = video.Shrink
+	}
+	a.videoQuality = video.QualityIndex(p.Video.Quality)
+	a.videoWidth = video.ChoiceIndex(p.Video.Width)
 	for id, lv := range p.Compress.Levels {
 		a.formatLevels[compress.ID(id)] = lv
 	}
@@ -498,6 +519,12 @@ func (a *App) currentPrefs() settings.Preferences {
 		Mouse:        a.mousePref,
 		Viewer:       settings.ViewerPrefs{Wrap: a.viewerWrap, Numbers: a.viewerNums},
 		Compress:     settings.CompressPrefs{Format: string(a.lastFormat), Levels: levels},
+		Video: settings.VideoPrefs{
+			Tool:    a.ffmpegPath,
+			Mode:    string(a.lastVideoMode),
+			Quality: a.videoQuality,
+			Width:   a.videoWidth,
+		},
 		// Retention belongs to the history store; the settings file records it.
 		HistorySessions: a.historyRetention(),
 		// The activity log's retention and mode live here: they are what the
@@ -804,6 +831,14 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cp.frame++
 			a.updateCompressionDialog()
 			return a, a.compressPulse(msg.id)
+		}
+		return a, nil
+
+	case videoPulseMsg:
+		if vp := a.videoProgress; vp != nil && vp.id == msg.id && !vp.finished {
+			vp.frame++
+			a.updateVideoDialog()
+			return a, a.videoPulse(msg.id)
 		}
 		return a, nil
 
@@ -1192,6 +1227,8 @@ func (a *App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return a, a.beginExtract(p.InArchive())
 	case k.Zip.Matches(msg):
 		return a, a.beginZip()
+	case k.Video.Matches(msg):
+		return a, a.beginVideo()
 	case k.OpenExt.Matches(msg):
 		return a, a.openExternal()
 	case k.OpenWith.Matches(msg):

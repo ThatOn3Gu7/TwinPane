@@ -35,6 +35,12 @@ const (
 	dlgCompressProgress // retained compression progress / completion modal
 	dlgViewFind         // viewer search prompt
 
+	// video conversion (V): the format/name prompt, its overwrite question and
+	// its progress window
+	dlgVideo
+	dlgVideoExists
+	dlgVideoProgress
+
 	// phase 6
 	dlgMenu      // context menu (M)
 	dlgBookmarks // bookmark list (b)
@@ -237,12 +243,14 @@ func (a *App) dialogKey(msg tea.KeyMsg) tea.Cmd {
 	for _, sel := range d.selectors {
 		switch {
 		case s == sel.keys[0] && sel.prev != nil:
-			sel.prev(a)
+			// A selector clears the old error, but may explain itself: a row
+			// that refuses the change says why, and that message stays.
 			d.errLine = ""
+			sel.prev(a)
 			return nil
 		case s == sel.keys[1] && sel.next != nil:
-			sel.next(a)
 			d.errLine = ""
+			sel.next(a)
 			return nil
 		}
 	}

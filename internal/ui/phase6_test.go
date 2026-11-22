@@ -846,7 +846,9 @@ func TestStorageUnavailableValues(t *testing.T) {
 
 func TestPhase6KeysInHelpAndHints(t *testing.T) {
 	h, _, _ := p4App(t, nil)
-	h.send(tea.WindowSizeMsg{Width: 260, Height: 60})
+	// 70 rows, not 60: the help gained the video key (V), one row more than
+	// a 60-line terminal has room for.
+	h.send(tea.WindowSizeMsg{Width: 260, Height: 70})
 	h.press("?")
 	v := h.view()
 	for _, want := range []string{"menu of actions", "open in default app", "open with…", "bookmarks (jump/edit)", "bookmark this folder", "storage / free space", "compress (ZIP/TAR/7Z…)", "action menu (TwinPane)"} {

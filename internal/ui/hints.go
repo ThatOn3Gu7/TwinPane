@@ -9,6 +9,7 @@ import (
 
 	"github.com/ThatOn3Gu7/TwinPane/internal/foldersize"
 	"github.com/ThatOn3Gu7/TwinPane/internal/keybinding"
+	"github.com/ThatOn3Gu7/TwinPane/internal/video"
 )
 
 // barItem is one item of the context hint bar at the bottom of the screen.
@@ -187,6 +188,9 @@ func (a *App) browseHints() []barItem {
 		}
 		if looksLikeArchive(cur.Name) {
 			out = append(out, a.bind("browse.extract", "extract")) // TAR, 7Z, RAR, compressed files
+		}
+		if video.HasVideoExt(cur.Name) {
+			out = append(out, a.bind("browse.video", "video")) // shrink or repackage with FFmpeg
 		}
 	}
 	hidden := "show hidden"

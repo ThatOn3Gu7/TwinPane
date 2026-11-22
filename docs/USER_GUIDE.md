@@ -1775,6 +1775,43 @@ v0.3.1; the matching rules below still apply)
   the selection is cleared, and the cursor stays on its item under the new
   name.
 
+## Video conversion (`V`)
+
+`V`, or **Video…** in the action menu (`M`), converts the video file under the
+cursor — or the marked selection — with FFmpeg. It is deliberately not part of
+`z` (which packs files into archives): packing a video into a ZIP barely
+shrinks it, and the useful operation is a re-encode.
+
+| Mode | What it does | When to pick it |
+|---|---|---|
+| **Shrink** (re-encode) | H.264 video and AAC audio at **highest**, **balanced** or **smallest** quality, optionally capping the longest side at 1080, 720 or 480 (it never enlarges). | A phone clip that is too big to send. |
+| **Repackage** (no re-encode) | Copies the existing streams into an MP4 with the index first (`faststart`); the picture is untouched. | A recording that plays badly or will not seek when streamed. |
+
+- **The original is never changed.** The result is a new file next to it —
+  `holiday.small.mp4` when shrinking, `holiday.mp4` when repackaging — written
+  as a temporary file in the same folder and renamed only after FFmpeg
+  succeeded. A cancel, a failure or a full disk leaves no partial file, and an
+  existing destination is never replaced without asking.
+- **Several marked files are joined** into one video, in the order the panel
+  lists them (the concat demuxer); repackaging copies one file's streams, so
+  it is offered for a single file only and says why otherwise.
+- **Anything that is not a video is refused** with the reason, naming the
+  extensions TwinPane recognises, and `V` only appears in the hint bar and the
+  action menu where it applies.
+- **The progress window is the compression one**: a percentage from
+  `ffprobe`'s duration when it is available, a moving bar when it is not,
+  `Esc` to cancel, `Enter`/`Esc` to dismiss the summary, and the same entry in
+  the task list. The summary names the source size, the result size and how
+  much smaller it got.
+- **FFmpeg is an optional program**, used when it is installed (`pkg install
+  ffmpeg` in Termux, `apt install ffmpeg` elsewhere) and reported with that
+  hint when it is missing. Settings → *Video* can point TwinPane at a specific
+  build instead.
+
+Keys in the dialog: `↑`/`↓` mode, `PgUp`/`PgDn` quality, `Ctrl+↑`/`Ctrl+↓`
+size, `Enter` start, `Esc` cancel. The mode, quality and size are remembered
+in `settings.json`.
+
 ## Settings screen
 
 `F9`, `Ctrl+S` and **Settings…** in the action menu (`M`, or a tap on the
@@ -1812,6 +1849,14 @@ they have room to breathe:
 - **Compression** — the default format (`auto` picks the first capable
   format for the selection, ZIP in practice) and the level for the
   remembered format.
+- **Video** — **FFmpeg program** (empty: the first `ffmpeg` on `$PATH`) with
+  what was found next to it — the version, or `not found: pkg install ffmpeg`
+  — and **Default mode** (`shrink` or `repackage`), which is what `V` starts
+  with. The path is for pinning a particular build, for example a static
+  FFmpeg in `~/bin`; a path that does not work is reported in the row and
+  refused by the dialog, never silently replaced by another program. `ffprobe`
+  is used when it is installed: it fills in the source's size, duration and
+  codec in the dialog and gives the progress bar a percentage.
 - **Operation history** — **Runs kept**: how many application runs the task
   history keeps (1–200, default 20). Lowering it prunes older runs at once;
   the current run is never pruned. The same limit is behind `+`/`-` in the
@@ -1885,6 +1930,7 @@ disables tips whatever the screen says.
 | `x` | **extract**: selected entries (in an archive) or the archive under the cursor (also TAR, compressed files, 7Z/RAR since v0.8.0) |
 | `X` | extract the whole archive (in an archive) |
 | `z` | **compress** the selection / item under the cursor: ZIP, 7Z, TAR, TAR.GZ, TAR.XZ, TAR.ZST, TAR.BZ2, TAR.LZ4, GZIP, XZ, ZSTD, BZIP2, LZ4 |
+| `V` | **video**: shrink or repackage a video with FFmpeg (see [Video conversion](#video-conversion-v)) |
 | `o` | **open** the file in its default app (Termux: `termux-open`; desktop: `xdg-open`) |
 | `O` | **open with…**: other apps, Share (Termux), viewer, editor, Run a program… |
 | `M` | **menu** of the actions for the item / selection (touch: tap the TwinPane title) |

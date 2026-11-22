@@ -365,6 +365,10 @@ func (a *App) handleOpMsg(msg tea.Msg) (tea.Cmd, bool) {
 			cp.progress = m.p
 			a.updateCompressionDialog()
 		}
+		if vp := a.videoProgress; vp != nil && vp.id == m.id && !vp.finished {
+			vp.progress = m.p
+			a.updateVideoDialog()
+		}
 		return s.listen(), true
 	case opConflictMsg:
 		s := lookup(m.id)
@@ -433,6 +437,11 @@ func (a *App) handleOpMsg(msg tea.Msg) (tea.Cmd, bool) {
 	case opZipDoneMsg:
 		if s := lookup(m.id); s != nil && s.active() {
 			return a.finishZip(s, m.res), true
+		}
+		return nil, true
+	case opVideoDoneMsg:
+		if s := lookup(m.id); s != nil && s.active() {
+			return a.finishVideo(s, m.res), true
 		}
 		return nil, true
 	case opCloudDoneMsg:

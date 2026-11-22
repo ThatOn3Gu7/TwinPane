@@ -7,6 +7,7 @@ import (
 
 	"github.com/ThatOn3Gu7/TwinPane/internal/archive"
 	"github.com/ThatOn3Gu7/TwinPane/internal/fsys"
+	"github.com/ThatOn3Gu7/TwinPane/internal/video"
 )
 
 // The action menu (M, or the "M menu" chip in the hint bar).
@@ -145,6 +146,9 @@ func (a *App) menuEntries() (title string, entries []menuEntry) {
 			add(menuEntry{label: "Rename", action: "browse.rename"})
 		}
 		add(menuEntry{label: "Compress…", detail: "default: " + shortPath(p.Path()), action: "browse.compress"})
+		if len(targets) == 1 && !targets[0].IsDir && video.HasVideoExt(targets[0].Name) {
+			add(menuEntry{label: "Video…", detail: "shrink or repackage with FFmpeg", action: "browse.video"})
+		}
 		if file && canExtract(e.Path) {
 			add(menuEntry{label: "Extract to folder…", action: "browse.extract"})
 		}

@@ -260,3 +260,43 @@ func TestActivityPrefsDefaultsAndRoundTrip(t *testing.T) {
 		t.Fatalf("a file without the field turned logging off: %+v", got.Activity)
 	}
 }
+
+// The video section round-trips, including the first quality (which a
+// zero-based field with omitempty would lose) and a failure back to defaults
+// for a hand-edited file.
+func TestVideoPrefsRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	p := Default()
+	p.Video = VideoPrefs{Tool: "/opt/ffmpeg", Mode: "repackage", Quality: 0, Width: 2}
+	if err := Save(path, p); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"mode": "repackage"`, `"quality": 1`, `"width": 2`, `"tool": "/opt/ffmpeg"`} {
+		if !strings.Contains(string(b), want) {
+			t.Fatalf("file lacks %s:\n%s", want, b)
+		}
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Video != p.Video {
+		t.Fatalf("video prefs = %+v, want %+v", got.Video, p.Video)
+	}
+
+	// Out-of-range values fall back instead of failing the whole file.
+	os.WriteFile(path, []byte(`{"version":1,"video":{"mode":"spin","quality":9,"width":-3}}`), 0o644)
+	got, err = Load(path)
+	if err != nil {
+		t.Fatalf("an odd video section must not break the file: %v", err)
+	}
+	want := VideoPrefs{Mode: "shrink", Quality: 1, Width: 0}
+	if got.Video != want {
+		t.Fatalf("normalized video prefs = %+v, want %+v", got.Video, want)
+	}
+}

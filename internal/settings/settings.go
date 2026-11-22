@@ -57,6 +57,9 @@ type Preferences struct {
 	Mouse        bool
 	Viewer       ViewerPrefs
 	Compress     CompressPrefs
+	// Video holds the video-conversion defaults (FFmpeg path, last mode,
+	// quality and size choices).
+	Video VideoPrefs
 	// HistorySessions is how many application runs of operation history are
 	// kept on disk (0 = DefaultHistorySessions).
 	HistorySessions int
@@ -151,6 +154,27 @@ type ViewerPrefs struct {
 	Numbers bool
 }
 
+// VideoPrefs are the video-conversion defaults: the FFmpeg program to use
+// ("" = the first one on $PATH), the last mode ("shrink" or "repackage"), and
+// the quality and size indexes the dialog remembers.
+type VideoPrefs struct {
+	Tool    string
+	Mode    string
+	Quality int
+	Width   int
+}
+
+// VideoModes are the accepted mode names; anything else falls back to shrink.
+var VideoModes = []string{"shrink", "repackage"}
+
+// VideoQualities and VideoWidths are the number of choices each row has; the
+// indexes are clamped into range and an unknown value falls back to the
+// default (balanced quality, original size).
+const (
+	VideoQualityCount = 3
+	VideoWidthCount   = 4
+)
+
 // CompressPrefs remembers the last compress format ("" = let the dialog pick
 // the first capable one) and the chosen level index per format ID.
 type CompressPrefs struct {
@@ -166,15 +190,18 @@ type CompressPrefs struct {
 // defaults.
 func Default() Preferences {
 	return Preferences{
-		Startup:         StartupPrefs{Pane: "left"},
-		Sort:            SortPrefs{Key: "name", DirsFirst: true},
-		FocusPreview:    true,
-		Notice:          NoticePrefs{Corner: "br", Duration: NoticeDurationDef},
-		Theme:           "default",
-		Editor:          EditorPrefs{Tips: true},
-		Mouse:           true,
-		Viewer:          ViewerPrefs{Wrap: true, Numbers: true},
-		Compress:        CompressPrefs{Levels: map[string]int{}},
+		Startup:      StartupPrefs{Pane: "left"},
+		Sort:         SortPrefs{Key: "name", DirsFirst: true},
+		FocusPreview: true,
+		Notice:       NoticePrefs{Corner: "br", Duration: NoticeDurationDef},
+		Theme:        "default",
+		Editor:       EditorPrefs{Tips: true},
+		Mouse:        true,
+		Viewer:       ViewerPrefs{Wrap: true, Numbers: true},
+		Compress:     CompressPrefs{Levels: map[string]int{}},
+		// Video conversion: FFmpeg from $PATH, shrinking at the balanced
+		// quality and the source's own size.
+		Video:           VideoPrefs{Mode: "shrink", Quality: 1},
 		HistorySessions: DefaultHistorySessions,
 		// The activity log records actions by default: it is there to help
 		// when something went wrong, which is after the fact.
@@ -222,9 +249,30 @@ func (p Preferences) Normalized() Preferences {
 		}
 		out.Compress.Levels = levels
 	}
+	out.Video.Tool = strings.TrimSpace(out.Video.Tool)
+	out.Video = out.Video.normalized()
 	out.HistorySessions = history.ClampSessions(out.HistorySessions)
 	out.Activity = out.Activity.normalized()
 	out.Trash.Days = out.Trash.KeepDays()
+	return out
+}
+
+// normalized forces the video defaults back into their valid ranges: an
+// unknown mode becomes shrink, and the quality and size indexes are clamped
+// (an unknown value picks the default, balanced and keep-original).
+func (p VideoPrefs) normalized() VideoPrefs {
+	out := p
+	switch out.Mode {
+	case "repackage", "shrink":
+	default:
+		out.Mode = "shrink"
+	}
+	if out.Quality < 0 || out.Quality >= VideoQualityCount {
+		out.Quality = 1
+	}
+	if out.Width < 0 || out.Width >= VideoWidthCount {
+		out.Width = 0
+	}
 	return out
 }
 
@@ -282,6 +330,7 @@ type file struct {
 	Mouse        *bool        `json:"mouse,omitempty"`
 	Viewer       viewerFile   `json:"viewer"`
 	Compress     compressFile `json:"compress"`
+	Video        videoFile    `json:"video,omitempty"`
 	// HistorySessions is omitted when zero (an older file keeps the default).
 	HistorySessions int          `json:"historySessions,omitempty"`
 	Activity        activityFile `json:"activity,omitempty"`
@@ -325,6 +374,16 @@ type viewerFile struct {
 	Numbers *bool `json:"numbers,omitempty"`
 }
 
+// videoFile is the video section. Values that are the default are omitted, and
+// Quality is stored one-based (0 = "no choice yet"), so the first quality is
+// still recorded rather than looking like an absent field.
+type videoFile struct {
+	Tool    string `json:"tool,omitempty"`
+	Mode    string `json:"mode,omitempty"`
+	Quality int    `json:"quality,omitempty"`
+	Width   int    `json:"width,omitempty"`
+}
+
 type compressFile struct {
 	Format string         `json:"format"`
 	Levels map[string]int `json:"levels"`
@@ -363,6 +422,14 @@ func (f file) decode() Preferences {
 		p.Viewer.Numbers = *f.Viewer.Numbers
 	}
 	p.Compress = CompressPrefs{Format: f.Compress.Format, Levels: f.Compress.Levels}
+	// Quality is written one-based so that "the first quality" is not
+	// indistinguishable from "no choice yet" (both would be 0 with omitempty).
+	p.Video = VideoPrefs{Tool: f.Video.Tool, Mode: f.Video.Mode, Width: f.Video.Width}
+	if f.Video.Quality > 0 {
+		p.Video.Quality = f.Video.Quality - 1
+	} else {
+		p.Video.Quality = -1 // lets Normalized pick the default, balanced
+	}
 	p.HistorySessions = f.HistorySessions
 	p.Activity = ActivityPrefs{Mode: f.Activity.Mode, MaxKiB: f.Activity.MaxKiB, KeepDays: f.Activity.KeepDays}
 	p.Trash = TrashPrefs{Days: f.Trash.Days}
@@ -385,6 +452,7 @@ func encode(p Preferences) file {
 		Mouse:           boolPtr(p.Mouse),
 		Viewer:          viewerFile{Wrap: boolPtr(p.Viewer.Wrap), Numbers: boolPtr(p.Viewer.Numbers)},
 		Compress:        compressFile{Format: p.Compress.Format, Levels: p.Compress.Levels},
+		Video:           videoFile{Tool: p.Video.Tool, Mode: p.Video.Mode, Quality: p.Video.Quality + 1, Width: p.Video.Width},
 		HistorySessions: p.HistorySessions,
 		Activity:        activityFile{Mode: p.Activity.Mode, MaxKiB: p.Activity.MaxKiB, KeepDays: p.Activity.KeepDays},
 		Trash:           trashFile{Days: p.Trash.KeepDays()},

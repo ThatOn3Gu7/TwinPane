@@ -659,7 +659,9 @@ func TestHelpKeysBeforeRender(t *testing.T) {
 	if !h.a.showHelp || h.a.helpScroll != 2 {
 		t.Fatalf("j right after ? must scroll: help %v scroll %d", h.a.showHelp, h.a.helpScroll)
 	}
-	h.send(tea.WindowSizeMsg{Width: 120, Height: 60}) // now everything fits
+	// 120x70, not 120x60: the help gained the video key (V) in its Archives
+	// section, which is one more row than a 60-line terminal shows.
+	h.send(tea.WindowSizeMsg{Width: 120, Height: 70}) // now everything fits
 	h.press("j")
 	if h.a.showHelp {
 		t.Fatal("when everything fits, j closes the help as before")

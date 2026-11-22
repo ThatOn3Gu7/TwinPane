@@ -20,6 +20,23 @@ its own — because TwinPane keeps the trash itself, with a screen (`T`) to put
 things back and a retention that cleans up on its own.
 
 ### Added
+- **Video conversion with FFmpeg (`V`).** A video file under the cursor — or a
+  marked set, joined into one — opens a small dialog with three choices:
+  **Shrink** re-encodes to H.264/AAC at one of three qualities and, if asked,
+  caps the longest side at 1080, 720 or 480; **Repackage** copies the existing
+  streams into an MP4 with its index first (faststart) without touching the
+  picture, which is what a phone recording usually needs before sharing it.
+  The result is a new file (`holiday.small.mp4`, or `holiday.mp4` for a
+  repackage), written as a temporary file and published only on success, so a
+  cancel or a failure leaves nothing behind and never changes the original;
+  the dialog, the progress window, the task list and the notification are the
+  ones compression already uses, and the summary tells you how much smaller the
+  file got. FFmpeg (`ffmpeg`, plus `ffprobe` when it is there) is used when it
+  is installed — `pkg install ffmpeg` in Termux — and Settings → *Video* shows
+  what was found, remembers the default mode, and points the program at a
+  specific build by path. Anything that is not a video file is refused with
+  the reason, and `V` is offered in the hint bar and the action menu only where
+  it applies.
 - **A trash of its own, so a delete can be undone.** `d` / `F8` / `Delete` now
   *moves* the item into a trash TwinPane keeps (`$XDG_DATA_HOME/twinpane/trash`,
   usually `~/.local/share/twinpane/trash`; `%LOCALAPPDATA%\TwinPane\trash` on

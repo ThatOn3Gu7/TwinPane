@@ -134,6 +134,7 @@ var actions = []Action{
 	{Name: "browse.extract", Section: SecBrowse, Keys: []string{"x"}, Desc: "extract archive / selected", Label: "x", Hint: "unpacks the archive under the cursor, or the marked entries of an open archive"},
 	{Name: "browse.extractAll", Section: SecBrowse, Keys: []string{"X"}, Desc: "extract all (in an archive)", Label: "X", Hint: "unpacks everything in the archive that is open"},
 	{Name: "browse.compress", Section: SecBrowse, Keys: []string{"z"}, Desc: "compress (ZIP/TAR/7Z)", Label: "z", Hint: "packs the marked entries (or the one under the cursor) into an archive"},
+	{Name: "browse.video", Section: SecBrowse, Keys: []string{"V"}, Desc: "convert video (shrink / repackage)", Label: "V", Hint: "re-encodes a video smaller with FFmpeg, or repackages it into MP4 without re-encoding"},
 	{Name: "browse.openExternal", Section: SecBrowse, Keys: []string{"o"}, Desc: "open in default app", Label: "o", Hint: "opens the file in the app that handles it outside TwinPane"},
 	{Name: "browse.openWith", Section: SecBrowse, Keys: []string{"O"}, Desc: "open with (choose)", Label: "O", Hint: "asks which installed program to open the file with"},
 	{Name: "browse.menu", Section: SecBrowse, Keys: []string{"M"}, Desc: "menu of actions", Label: "M", Hint: "shows the action menu for the entry under the cursor"},

@@ -15,6 +15,7 @@ import (
 	"github.com/ThatOn3Gu7/TwinPane/internal/scrollbar"
 	"github.com/ThatOn3Gu7/TwinPane/internal/settings"
 	"github.com/ThatOn3Gu7/TwinPane/internal/theme"
+	"github.com/ThatOn3Gu7/TwinPane/internal/video"
 )
 
 // The Settings screen: F9, Ctrl+S and the "Settings…" entry of the TwinPane
@@ -68,6 +69,8 @@ const (
 	rowNumbers
 	rowFormat
 	rowLevel
+	rowFFmpeg
+	rowVideoMode
 	rowHistorySessions
 	rowActivity
 	rowActivitySize
@@ -133,6 +136,11 @@ func (a *App) settingsRows() []settingsRow {
 		{id: rowFormat, group: "Compression", label: "Default format", value: a.compressFormatLabel()},
 		{id: rowLevel, label: a.levelRowLabel(), value: a.levelRowValue()},
 
+		{id: rowFFmpeg, group: "Video", label: "FFmpeg program",
+			value: a.ffmpegLabel(), after: a.ffmpegNote(), text: true},
+		{id: rowVideoMode, label: "Default mode", value: videoModeLabel(a.lastVideoMode),
+			after: "V converts a video"},
+
 		{id: rowHistorySessions, group: "Operation history", label: "Runs kept",
 			value: a.historyKeepLabel()},
 
@@ -186,6 +194,48 @@ func editorLabel(cmd string) string {
 		return "auto ($VISUAL, $EDITOR)"
 	}
 	return cmd
+}
+
+// videoModeLabel names a mode for the settings row and the dialog.
+func videoModeLabel(m video.Mode) string {
+	if m == video.Repackage {
+		return "repackage (no re-encode)"
+	}
+	return "shrink (re-encode)"
+}
+
+// ffmpegLabel shows the FFmpeg program the video dialog would use.
+func (a *App) ffmpegLabel() string {
+	if strings.TrimSpace(a.ffmpegPath) == "" {
+		return "auto ($PATH)"
+	}
+	return a.ffmpegPath
+}
+
+// ffmpegCap is the detection result for the current path, cached: Detect runs
+// the program once to read its version, which must not happen on every frame
+// the Settings screen is drawn.
+func (a *App) ffmpegCap() video.Capability {
+	if a.ffmpegDetected != nil && a.ffmpegCapPath == a.ffmpegPath {
+		return *a.ffmpegDetected
+	}
+	cap := video.Detect(a.lookPath, a.ffmpegPath)
+	a.ffmpegDetected, a.ffmpegCapPath = &cap, a.ffmpegPath
+	return cap
+}
+
+// ffmpegNote says what was found: the program and its version, or why the
+// video action cannot work.
+func (a *App) ffmpegNote() string {
+	cap := a.ffmpegCap()
+	switch {
+	case !cap.Available:
+		return "not found: pkg install ffmpeg"
+	case cap.Version != "":
+		return cap.Version + " · Enter sets a path"
+	default:
+		return "found · Enter sets a path"
+	}
 }
 
 // compressFormatIDs are the values of the Default-format row in cycle order.
@@ -322,7 +372,7 @@ func (a *App) settingsAdjust(rows []settingsRow, delta int) tea.Cmd {
 	r := rows[i]
 	var cmd tea.Cmd
 	switch r.id {
-	case rowStartLeft, rowStartRight, rowEditor:
+	case rowStartLeft, rowStartRight, rowEditor, rowFFmpeg:
 		return a.editSettingsText(r) // text rows: change opens the editor
 	case rowShowHidden:
 		return a.toggleHidden()
@@ -390,6 +440,12 @@ func (a *App) settingsAdjust(rows []settingsRow, delta int) tea.Cmd {
 			li = 0
 		}
 		a.formatLevels[f.ID] = li
+	case rowVideoMode:
+		if a.lastVideoMode == video.Repackage {
+			a.lastVideoMode = video.Shrink
+		} else {
+			a.lastVideoMode = video.Repackage
+		}
 	case rowKeybindings:
 		// A change in either direction reloads the file: the row has no
 		// value to cycle, only the deliberate "read it again" action.
@@ -497,11 +553,18 @@ func (a *App) editSettingsText(r settingsRow) tea.Cmd {
 		cur = a.startRight
 	case rowEditor:
 		cur = a.editorCmd
+	case rowFFmpeg:
+		cur = a.ffmpegPath
 	}
 	d.input, d.inputLabel = newLineInput(cur), "Value:"
 	switch r.id {
 	case rowStartLeft, rowStartRight:
 		d.body = []dline{text("Empty or ~ means the home directory; ~ also expands.")}
+	case rowFFmpeg:
+		d.body = []dline{
+			text("Empty uses the first ffmpeg on $PATH — on Termux: pkg install ffmpeg."),
+			hint("A full path (or a name) pins a particular build, for example a static ffmpeg in ~/bin."),
+		}
 	default:
 		d.body = []dline{text("Empty keeps the automatic choice ($VISUAL, $EDITOR, then a detected editor).")}
 	}
@@ -516,6 +579,8 @@ func (a *App) editSettingsText(r settingsRow) tea.Cmd {
 			a.startRight = v
 		case rowEditor:
 			a.editorCmd = v
+		case rowFFmpeg:
+			a.ffmpegPath = v
 		}
 		a.savePrefs(true)
 		return nil
