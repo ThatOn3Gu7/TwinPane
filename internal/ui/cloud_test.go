@@ -319,8 +319,8 @@ func TestCloudMkdirRenameDelete(t *testing.T) { // REAL rclone
 	h.waitIdlePanels()
 	h.press("a")
 	h.press("r")
-	if h.a.bulk != nil || !strings.Contains(h.status(), "local panel") {
-		t.Fatalf("bulk rename on a remote: %q", h.status())
+	if h.a.bulk != nil || !strings.Contains(h.reported(), "local panel") {
+		t.Fatalf("bulk rename on a remote: %q", h.reported())
 	}
 	h.press("u")
 
@@ -361,14 +361,17 @@ func TestCloudGatingAndErrorState(t *testing.T) { // REAL rclone
 	h, env := newCloudApp(t)
 	h.openRemote("box")
 	h.focus("notes.md")
-	for _, k := range []string{"e", "z", "P", "/", "B", "i"} {
+	for _, k := range []string{"e", "z", "P", "/", "B", "i", "V", "I"} {
 		h.a.setStatusRow("", lvlInfo)
+		h.a.dismissNotice()
 		h.press(k)
-		if h.a.dialog != nil || h.a.viewer != nil || h.a.search != nil || len(env.execs) != 0 {
+		if h.a.dialog != nil || h.a.viewer != nil || h.a.search != nil || h.a.pkgScr != nil || len(env.execs) != 0 {
 			t.Fatalf("%q must not act on a remote file", k)
 		}
-		if st := h.status(); !strings.Contains(st, "copy") || !h.a.statusErr {
-			t.Fatalf("%q: status %q", k, st)
+		// A refusal is a notification now (notice.go), so it is read off the
+		// report, not the status row.
+		if got := h.reported(); !strings.Contains(got, "copy the item to a local panel") || h.reportedLevel() != lvlErr {
+			t.Fatalf("%q: report %q (level %d)", k, got, h.reportedLevel())
 		}
 	}
 	// Reading is allowed: "v" and Enter open the read-only remote preview

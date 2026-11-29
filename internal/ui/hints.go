@@ -191,11 +191,13 @@ func (a *App) browseHints() []barItem {
 		if looksLikeArchive(cur.Name) {
 			out = append(out, a.bind("browse.extract", "extract")) // TAR, 7Z, RAR, compressed files
 		}
-		if video.HasVideoExt(cur.Name) {
-			out = append(out, a.bind("browse.video", "video")) // shrink or repackage with FFmpeg
-		}
-		if _, ok := a.pkgFormatFor(cur.Name); ok {
-			out = append(out, a.bind("browse.packages", "install")) // shows the command first
+		if !a.ActivePanel().InRemote() {
+			if video.HasVideoExt(cur.Name) {
+				out = append(out, a.bind("browse.video", "video")) // shrink or repackage with FFmpeg
+			}
+			if _, ok := a.pkgFormatFor(cur.Name); ok {
+				out = append(out, a.bind("browse.packages", "install")) // shows the command first
+			}
 		}
 	}
 	hidden := "show hidden"

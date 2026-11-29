@@ -377,8 +377,7 @@ func TestDeleteOfTheTrashIsRefused(t *testing.T) {
 		t.Fatal("fixture: the trash should be hidden")
 	}
 	// The start-up sweep must not remove it either.
-	h.send(h.a.trashSweepCmd()())
-	h.settle()
+	h.sweepNow()
 	if !fileExists(filepath.Join(env.trash, "data")) {
 		t.Fatal("a sweep removed the trash folders")
 	}
@@ -418,8 +417,7 @@ func TestTrashFolderRecreatedAfterRemoval(t *testing.T) {
 	if !h.a.trashStore.Recreated {
 		t.Fatal("the store should know it had to be rebuilt")
 	}
-	h.send(h.a.trashSweepCmd()())
-	h.settle()
+	h.sweepNow()
 	if !strings.Contains(h.reported(), "was missing") {
 		t.Fatalf("the rebuild was not reported: %q", h.reported())
 	}
@@ -427,8 +425,7 @@ func TestTrashFolderRecreatedAfterRemoval(t *testing.T) {
 		t.Fatal("the flag must be cleared once reported")
 	}
 	h.a.dismissNotice()
-	h.send(h.a.trashSweepCmd()())
-	h.settle()
+	h.sweepNow()
 	if strings.Contains(reportedText(h.a), "was missing") {
 		t.Fatal("the same news was reported twice")
 	}
@@ -440,11 +437,23 @@ func TestFirstStartDoesNotMentionTheTrash(t *testing.T) {
 	if h.a.trashStore.Recreated {
 		t.Fatal("a fresh trash was reported as re-created")
 	}
-	h.send(h.a.trashSweepCmd()())
-	h.settle()
+	h.sweepNow()
 	if v := h.reported(); strings.Contains(v, "trash") && strings.Contains(v, "missing") {
 		t.Fatalf("unexpected trash notice: %q", v)
 	}
+}
+
+// sweepNow waits for any sweep still running (the start-up one, usually) and
+// then runs one, so a test never races the background sweep.
+func (h *harness) sweepNow() {
+	h.t.Helper()
+	h.until("the running sweep", func() bool { return !h.a.trashSweeping })
+	if cmd := h.a.trashSweepCmd(); cmd != nil {
+		h.send(cmd())
+	} else {
+		h.t.Fatal("the sweep was not scheduled")
+	}
+	h.settle()
 }
 
 // ---- background actions and one-at-a-time sweeps ---------------------------------
@@ -500,9 +509,7 @@ func TestTrashActionsDoNotOverlap(t *testing.T) {
 func TestTrashSweepsDoNotStack(t *testing.T) {
 	h, env := newOpsApp(t, nil, nil)
 	h.deleteToTrash("a.txt")
-	if h.a.trashSweeping {
-		t.Fatal("the start-up sweep should be done by now")
-	}
+	h.until("the start-up sweep", func() bool { return !h.a.trashSweeping })
 	h.a.trashLastSweep = time.Now().Add(-7 * time.Hour)
 	cmd := h.a.trashMaybeSweep()
 	if cmd == nil {
