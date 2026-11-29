@@ -147,12 +147,14 @@ func (a *App) menuEntries() (title string, entries []menuEntry) {
 			add(menuEntry{label: "Rename", action: "browse.rename"})
 		}
 		add(menuEntry{label: "Compress…", detail: "default: " + shortPath(p.Path()), action: "browse.compress"})
-		if len(targets) == 1 && !targets[0].IsDir && video.HasVideoExt(targets[0].Name) {
-			add(menuEntry{label: "Video…", detail: "shrink or repackage with FFmpeg", action: "browse.video"})
-		}
-		if len(targets) == 1 && !targets[0].IsDir {
-			if f, ok := a.pkgFormatFor(targets[0].Name); ok {
-				add(menuEntry{label: "Install " + f.Name + "…", detail: "shows the command first", action: "browse.packages"})
+		if !p.InRemote() {
+			if len(targets) == 1 && !targets[0].IsDir && video.HasVideoExt(targets[0].Name) {
+				add(menuEntry{label: "Video…", detail: "shrink or repackage with FFmpeg", action: "browse.video"})
+			}
+			if len(targets) == 1 && !targets[0].IsDir {
+				if f, ok := a.pkgFormatFor(targets[0].Name); ok {
+					add(menuEntry{label: "Install " + f.Name + "…", detail: "shows the command first", action: "browse.packages"})
+				}
 			}
 		}
 		if file && canExtract(e.Path) {

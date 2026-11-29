@@ -207,8 +207,14 @@ func TestUnreadableAndDisappearingEntriesMakePartialResult(t *testing.T) {
 	if result.Root.ApparentBytes != 3 || result.Root.Files != 1 || blockedNode == nil || blockedNode.Status != StatusPartial {
 		t.Fatalf("partial totals/status: bytes=%d files=%d blocked=%+v", result.Root.ApparentBytes, result.Root.Files, blockedNode)
 	}
-	if !strings.Contains(result.Error, "permission denied") && !strings.Contains(result.Root.FirstError, "permission denied") {
-		t.Fatalf("permission failure not reported: result=%q root=%q", result.Error, result.Root.FirstError)
+	// Which of the two issues is *first* depends on the order the walk visits
+	// them in (the scan is concurrent), so the permission failure is read off
+	// the folder it happened in, not off the scan's first error.
+	if !strings.Contains(blockedNode.FirstError, "permission denied") {
+		t.Fatalf("permission failure not reported for the folder: blocked=%q root=%q", blockedNode.FirstError, result.Root.FirstError)
+	}
+	if !strings.Contains(result.Root.FirstError, "disappeared") && !strings.Contains(result.Root.FirstError, "permission denied") {
+		t.Fatalf("the root does not report either issue: %q", result.Root.FirstError)
 	}
 }
 

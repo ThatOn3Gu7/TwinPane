@@ -250,6 +250,10 @@ func (a *App) remoteUnsupported(msg tea.KeyMsg) string {
 		return "Storage info"
 	case k.FolderSize.Matches(msg):
 		return "Folder-size analysis"
+	case k.Video.Matches(msg):
+		return "Video conversion"
+	case k.Packages.Matches(msg):
+		return "Installing packages"
 	}
 	return ""
 }

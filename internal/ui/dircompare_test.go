@@ -140,8 +140,8 @@ exit 0
 	if h.a.comparison != nil {
 		t.Fatal("remote-backed panel must not start local directory comparison")
 	}
-	if !strings.Contains(h.reported(), "local-only") {
-		t.Fatalf("local-only refusal not shown: %q", h.reported())
+	if got := h.reported(); !strings.Contains(got, "local-only") {
+		t.Fatalf("local-only refusal not shown: %q", got)
 	}
 }
 

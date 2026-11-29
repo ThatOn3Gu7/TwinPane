@@ -1,6 +1,6 @@
 # TwinPane user guide
 
-The complete reference for TwinPane 0.10.0: every feature, key and safety
+The complete reference for TwinPane 0.11.0: every feature, key and safety
 rule. For installation, building and an overview, see the
 [README](../README.md); for the version history, see the
 [changelog](../CHANGELOG.md).
@@ -11,7 +11,7 @@ behaviour are noted where they apply and summarised under
 [Keyboard controls](#keyboard-controls).
 
 ```
- TwinPane  0.10.0                                  hidden: off · active: left panel
+ TwinPane  0.11.0                                  hidden: off · active: left panel
 ╭──────────────────────────────────────╮┌──────────────────────────────────────┐
 │ /home/me/L                           ││ /home/me/R                           │
 │ Name        ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓          │
@@ -29,6 +29,13 @@ behaviour are noted where they apply and summarised under
 ```
 
 ## Features
+
+### New in v0.11.0 (packages, video, the trash, custom keys)
+
+TwinPane 0.11.0 adds three things the panels could not do before — install and
+remove **system packages** (`I`), convert a **video** with FFmpeg (`V`), and put
+back what was deleted from TwinPane's own **trash** (`T`) — and writes every key
+into `keybinding.json`, where it can be read and changed.
 
 ### New in v0.10.0 (settings, notifications, history, activity log, focus mode, New file)
 
