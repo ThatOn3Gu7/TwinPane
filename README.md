@@ -280,6 +280,36 @@ Not included: themes of your own (eleven presets ship instead — `default`,
 `green`, `amber`, `violet`, `cyan`, `rose`, `sand`, `mono`, and `light`,
 `daylight`, `plum` for light terminals) and editing archives in place.
 
+### New in v0.11.0
+
+- **Install and remove system packages** (`I`): a package file under the
+  cursor (`.deb`, `.rpm`, `.pkg.tar.*`, `.apk`, `.msi`/`.exe`, AppImage),
+  or the **Packages screen** — installed packages with a filter and remove,
+  and a repository search with install by name, a list refresh and an
+  upgrade. Nothing runs before the exact command lines are on screen, with
+  the elevation program and the full path of every program, and there is no
+  "always allow": the plan is asked for every action. TwinPane runs the
+  system's own manager (apt/dpkg, pacman, dnf/rpm, apk, Termux `pkg`,
+  `msiexec`) and never writes to a system directory itself.
+- **Video conversion with FFmpeg** (`V`): shrink a video (H.264/AAC at one
+  of three qualities, optionally capped at 1080/720/480) or repackage it
+  into an MP4 with its index first, without touching the picture. The
+  original is never changed, the result is published only on success, and
+  marked files are joined in panel order.
+- **A trash TwinPane keeps itself** (`T`): `d` moves items to TwinPane's own
+  trash on every platform, including Termux and Windows; `T` shows what was
+  deleted with its origin, age and size, restores it (never overwriting),
+  deletes one item for good, or empties everything. Items older than 29 days
+  go automatically (Settings → *Trash*), the store never takes more than a
+  tenth of the free space, and the panels never show the folder.
+- **Every key in one file**: `keybinding.json` lists every action TwinPane
+  has, grouped by the screen it belongs to, with its default keys and a
+  hint above each one; it can be edited by hand, and problems are reported
+  without refusing the file. Settings → *Keys* shows its state and reloads
+  it without a restart.
+- **Long paths walk instead of being cut**, and eleven theme presets ship,
+  three of them built for light terminals.
+
 ### New in v0.10.0
 
 - **Settings screen** (`F9`, `Ctrl+S` or Menu → *Settings…*): one floating
@@ -444,7 +474,7 @@ Options go after `sh -s --`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ThatOn3Gu7/TwinPane/master/scripts/install.sh | sh -s -- --dir "$HOME/bin"
-curl -fsSL https://raw.githubusercontent.com/ThatOn3Gu7/TwinPane/master/scripts/install.sh | sh -s -- --version v0.10.0
+curl -fsSL https://raw.githubusercontent.com/ThatOn3Gu7/TwinPane/master/scripts/install.sh | sh -s -- --version v0.11.0
 ```
 
 | Option | Meaning |
@@ -475,19 +505,19 @@ TwinPane.
 Download your platform's package and `SHA256SUMS` from the
 [Releases page](https://github.com/ThatOn3Gu7/TwinPane/releases), check the
 checksum, extract the package, and copy `twinpane` into a folder in your
-`PATH`. Replace `v0.10.0` below with the version you want.
+`PATH`. Replace `v0.11.0` below with the version you want.
 
 **Termux (Android ARM64):**
 
 ```sh
 cd ~
-curl -fLO https://github.com/ThatOn3Gu7/TwinPane/releases/download/v0.10.0/twinpane-v0.10.0-android-arm64.tar.gz
-curl -fLO https://github.com/ThatOn3Gu7/TwinPane/releases/download/v0.10.0/SHA256SUMS
-# with wget instead:  wget https://github.com/ThatOn3Gu7/TwinPane/releases/download/v0.10.0/twinpane-v0.10.0-android-arm64.tar.gz
-#                     wget https://github.com/ThatOn3Gu7/TwinPane/releases/download/v0.10.0/SHA256SUMS
-grep ' twinpane-v0.10.0-android-arm64.tar.gz$' SHA256SUMS | sha256sum -c -
-tar -xzf twinpane-v0.10.0-android-arm64.tar.gz
-install -m 755 twinpane-v0.10.0-android-arm64/twinpane "$PREFIX/bin/twinpane"
+curl -fLO https://github.com/ThatOn3Gu7/TwinPane/releases/download/v0.11.0/twinpane-v0.11.0-android-arm64.tar.gz
+curl -fLO https://github.com/ThatOn3Gu7/TwinPane/releases/download/v0.11.0/SHA256SUMS
+# with wget instead:  wget https://github.com/ThatOn3Gu7/TwinPane/releases/download/v0.11.0/twinpane-v0.11.0-android-arm64.tar.gz
+#                     wget https://github.com/ThatOn3Gu7/TwinPane/releases/download/v0.11.0/SHA256SUMS
+grep ' twinpane-v0.11.0-android-arm64.tar.gz$' SHA256SUMS | sha256sum -c -
+tar -xzf twinpane-v0.11.0-android-arm64.tar.gz
+install -m 755 twinpane-v0.11.0-android-arm64/twinpane "$PREFIX/bin/twinpane"
 twinpane --version
 ```
 
@@ -497,23 +527,23 @@ Keep the program in Termux's own folders. Shared storage (`/sdcard`,
 **Linux** (use `linux-arm64` on ARM machines):
 
 ```sh
-curl -fLO https://github.com/ThatOn3Gu7/TwinPane/releases/download/v0.10.0/twinpane-v0.10.0-linux-amd64.tar.gz
-curl -fLO https://github.com/ThatOn3Gu7/TwinPane/releases/download/v0.10.0/SHA256SUMS
-grep ' twinpane-v0.10.0-linux-amd64.tar.gz$' SHA256SUMS | sha256sum -c -
-tar -xzf twinpane-v0.10.0-linux-amd64.tar.gz
+curl -fLO https://github.com/ThatOn3Gu7/TwinPane/releases/download/v0.11.0/twinpane-v0.11.0-linux-amd64.tar.gz
+curl -fLO https://github.com/ThatOn3Gu7/TwinPane/releases/download/v0.11.0/SHA256SUMS
+grep ' twinpane-v0.11.0-linux-amd64.tar.gz$' SHA256SUMS | sha256sum -c -
+tar -xzf twinpane-v0.11.0-linux-amd64.tar.gz
 mkdir -p ~/.local/bin
-install -m 755 twinpane-v0.10.0-linux-amd64/twinpane ~/.local/bin/twinpane
+install -m 755 twinpane-v0.11.0-linux-amd64/twinpane ~/.local/bin/twinpane
 ```
 
 **macOS** (use `darwin-amd64` on Intel Macs):
 
 ```sh
-curl -fLO https://github.com/ThatOn3Gu7/TwinPane/releases/download/v0.10.0/twinpane-v0.10.0-darwin-arm64.tar.gz
-curl -fLO https://github.com/ThatOn3Gu7/TwinPane/releases/download/v0.10.0/SHA256SUMS
-grep ' twinpane-v0.10.0-darwin-arm64.tar.gz$' SHA256SUMS | shasum -a 256 -c -
-tar -xzf twinpane-v0.10.0-darwin-arm64.tar.gz
+curl -fLO https://github.com/ThatOn3Gu7/TwinPane/releases/download/v0.11.0/twinpane-v0.11.0-darwin-arm64.tar.gz
+curl -fLO https://github.com/ThatOn3Gu7/TwinPane/releases/download/v0.11.0/SHA256SUMS
+grep ' twinpane-v0.11.0-darwin-arm64.tar.gz$' SHA256SUMS | shasum -a 256 -c -
+tar -xzf twinpane-v0.11.0-darwin-arm64.tar.gz
 mkdir -p ~/.local/bin
-install -m 755 twinpane-v0.10.0-darwin-arm64/twinpane ~/.local/bin/twinpane
+install -m 755 twinpane-v0.11.0-darwin-arm64/twinpane ~/.local/bin/twinpane
 ```
 
 The macOS binaries are not signed. Files downloaded with a web browser get a
@@ -521,7 +551,7 @@ quarantine flag; remove it with
 `xattr -d com.apple.quarantine ~/.local/bin/twinpane`. Files downloaded with
 `curl` don't get that flag.
 
-**Windows (untested):** extract `twinpane-v0.10.0-windows-amd64.zip` and run
+**Windows (untested):** extract `twinpane-v0.11.0-windows-amd64.zip` and run
 `twinpane.exe` in Windows Terminal. It is compiled for completeness but has
 never been run. Deletes are reversible there too: the trash is TwinPane's own
 (`%LOCALAPPDATA%\TwinPane\trash`), not the Recycle Bin.
@@ -555,7 +585,7 @@ Add that line to your shell profile to keep it. `go env GOPATH` and
 
 A program installed this way reports its version as `dev` —
 `twinpane dev (linux/amd64)` — instead of a release number such as
-`twinpane v0.10.0 (linux/amd64)`, because `go install` builds from the source
+`twinpane v0.11.0 (linux/amd64)`, because `go install` builds from the source
 tree without the release metadata the official binaries carry. Everything
 else is the same program. Run the command again to update it.
 
@@ -792,7 +822,7 @@ CGO_ENABLED=0 GOOS=android GOARCH=arm64 \
   on the target system.
 - `-X main.version=…` puts the contents of the `VERSION` file into the
   program (`twinpane --version`). Override it with
-  `VERSION=0.10.0-mytest ./build.sh`. `-s -w` drop debug symbols (smaller
+  `VERSION=0.11.0-mytest ./build.sh`. `-s -w` drop debug symbols (smaller
   file); `-trimpath` keeps your folder names out of the binary.
 - `./build.sh release` additionally packs each binary with `LICENSE` and
   `README.md` into a reproducible archive and writes `SHA256SUMS`; the
@@ -896,7 +926,7 @@ in [CHANGELOG.md](CHANGELOG.md).
 | `Permission denied` when starting it in Termux | The file is on shared storage or not executable. Keep it in `$PREFIX/bin` or `~` and run `chmod +x`. |
 | `twinpane: command not found` | The install folder is not in `PATH`. Add `export PATH="$HOME/.local/bin:$PATH"` to `~/.profile` (zsh: `~/.zshrc`) and open a new shell. |
 | Installer: `neither curl nor wget is installed` | Termux: `pkg install curl`. Debian/Ubuntu: `sudo apt install curl`. |
-| Installer: `HTTP 403` or `60 requests per hour` | GitHub limits anonymous API requests. Wait, or pass `--version v0.10.0` (this skips the API). |
+| Installer: `HTTP 403` or `60 requests per hour` | GitHub limits anonymous API requests. Wait, or pass `--version v0.11.0` (this skips the API). |
 | Installer: `checksum mismatch` | The download is incomplete or altered; nothing was installed. Try again later or use another network. |
 | Installer: `could not download the latest release information` | Network problem, or no release is published yet. |
 | macOS: "cannot be opened because the developer cannot be verified" | `xattr -d com.apple.quarantine "$(command -v twinpane)"` |
