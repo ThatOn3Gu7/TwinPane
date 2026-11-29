@@ -419,9 +419,12 @@ func TestCloudGatingAndErrorState(t *testing.T) { // REAL rclone
 		}
 	}
 	p := h.a.ActivePanel()
-	h.until("failed open", func() bool { return !p.Loading() && h.a.statusErr })
-	if p.Source().Remote.Name != "box" || p.Err() != nil || !strings.Contains(h.status(), "gone:") {
-		t.Fatalf("failed open: remote=%s err=%v status=%q", p.Source().Remote.Name, p.Err(), h.status())
+	// The refusal is a notification (notice.go), so it is read off the report.
+	h.until("failed open", func() bool {
+		return !p.Loading() && h.reportedLevel() == lvlErr && strings.Contains(h.reported(), "gone:")
+	})
+	if src := p.Source(); src == nil || src.Remote.Name != "box" || p.Err() != nil {
+		t.Fatalf("a failed open must leave the panel where it was: %+v %v", p.Source(), p.Err())
 	}
 	// the shown remote becomes unavailable: error state with retry/sources
 	// hints, not frozen
