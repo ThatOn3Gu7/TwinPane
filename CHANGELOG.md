@@ -40,7 +40,7 @@ file, so a failure in one cannot take the others down.
   conversion) can run at once; each has its own window, its own progress and
   its own summary, and leaving one does not touch the other.
 
-
+## [0.11.0]
 
 Every key TwinPane uses is now listed in `keybinding.json` and can be changed
 there — the panels, the overlays, the menus, the dialogs and the text fields.
