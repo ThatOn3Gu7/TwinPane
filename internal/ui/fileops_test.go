@@ -1038,3 +1038,33 @@ func inTrash(t *testing.T, trashDir, name, want string) bool {
 	}
 	return false
 }
+
+// startJob answers the "watch it or leave it running?" question a compression
+// or video job asks. watch mirrors the two buttons: Enter watches, b runs in
+// the background.
+func (h *harness) startJob(watch bool) {
+	h.t.Helper()
+	h.waitDialog(dlgJobStart) // the job's start question
+	if watch {
+		h.press("enter")
+	} else {
+		h.press("b")
+	}
+	h.settle()
+}
+
+// untilWithin is until with a caller-chosen deadline: a job that does real
+// work (XZ under -race) needs longer than the default and that is not a bug.
+func (h *harness) untilWithin(what string, d time.Duration, cond func() bool) {
+	h.t.Helper()
+	deadline := time.After(d)
+	for !cond() {
+		select {
+		case m := <-h.msgs:
+			h.handle(m)
+		case <-deadline:
+			st, _ := h.a.Status()
+			h.t.Fatalf("timeout waiting for %s (status %q, busy=%v, dialog=%v)", what, st, h.a.busy(), h.a.dialog != nil)
+		}
+	}
+}

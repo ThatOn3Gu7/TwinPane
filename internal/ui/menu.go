@@ -7,7 +7,6 @@ import (
 
 	"github.com/ThatOn3Gu7/TwinPane/internal/archive"
 	"github.com/ThatOn3Gu7/TwinPane/internal/fsys"
-	"github.com/ThatOn3Gu7/TwinPane/internal/video"
 )
 
 // The action menu (M, or the "M menu" chip in the hint bar).
@@ -148,8 +147,12 @@ func (a *App) menuEntries() (title string, entries []menuEntry) {
 		}
 		add(menuEntry{label: "Compress…", detail: "default: " + shortPath(p.Path()), action: "browse.compress"})
 		if !p.InRemote() {
-			if len(targets) == 1 && !targets[0].IsDir && video.HasVideoExt(targets[0].Name) {
-				add(menuEntry{label: "Video…", detail: "shrink or repackage with FFmpeg", action: "browse.video"})
+			if len(targets) > 0 && allVideos(targets) {
+				detail := "shrink or repackage with FFmpeg"
+				if len(targets) > 1 {
+					detail = fmt.Sprintf("shrink %d videos, one file each", len(targets))
+				}
+				add(menuEntry{label: "Video…", detail: detail, action: "browse.video"})
 			}
 			if len(targets) == 1 && !targets[0].IsDir {
 				if f, ok := a.pkgFormatFor(targets[0].Name); ok {

@@ -14,8 +14,9 @@ import (
 
 const compressProgressInterval = 100 * time.Millisecond
 
-// compressProgressState is owned by the retained modal from the moment the
-// backend starts until the user dismisses its final summary.
+// compressProgressState is one compression job. It lives in a.compressJobs
+// until its result is dismissed, so the window can be left and re-opened at
+// any time (jobprogress.go).
 type compressProgressState struct {
 	id            int
 	req           compress.Request
@@ -80,19 +81,17 @@ func (a *App) updateCompressionDialog() {
 		if cp.cancelPending {
 			d.body = append(d.body, warn("Cancellation requested — waiting for the current safe stopping point and temporary-file cleanup."))
 		} else {
-			d.body = append(d.body, hint("Cancel is safe; cleanup finishes before this summary can be dismissed."))
+			d.body = append(d.body, hint("You can leave this window: Esc keeps the job running in the background · c cancels safely."))
 		}
-		cancelLabel := "Cancel (Esc)"
+		cancelLabel := "Leave it running (Esc) · Cancel (c)"
 		if cp.cancelPending {
-			cancelLabel = "Cancellation pending"
+			cancelLabel = "Cancellation pending · Leave (Esc)"
 		}
-		d.buttons = []button{{label: cancelLabel, danger: true, run: func(a *App) tea.Cmd { return a.requestCompressionCancel(cp.id) }}}
-		d.onEsc = func(a *App) tea.Cmd { return a.requestCompressionCancel(cp.id) }
-		if cp.cancelPending {
-			d.footer = "Cancellation pending · the destination is not published until success"
-		} else {
-			d.footer = "Esc cancel · progress continues in the background only until it is safely stopped"
-		}
+		d.buttons = []button{{label: cancelLabel, run: func(a *App) tea.Cmd { return a.leaveJobWindow() }}}
+		// Esc leaves (never stops): stopping work is c in the window, as in
+		// the live window of a large copy.
+		d.onEsc = func(a *App) tea.Cmd { return a.leaveJobWindow() }
+		d.footer = "Esc leave it running · c cancel · t task list"
 		return
 	}
 
@@ -155,8 +154,8 @@ func (a *App) updateCompressionDialog() {
 	if res.CleanupErr != nil {
 		d.body = append(d.body, warn("Cleanup warning: "+res.CleanupErr.Error()))
 	}
-	d.buttons = []button{{label: "Dismiss (Esc)", run: func(a *App) tea.Cmd { a.dismissCompressionDialog(cp.id); return nil }}}
-	d.onEsc = func(a *App) tea.Cmd { a.dismissCompressionDialog(cp.id); return nil }
+	d.buttons = []button{{label: "Dismiss (Esc)", run: func(a *App) tea.Cmd { a.dismissJob(cp.id); return nil }}}
+	d.onEsc = func(a *App) tea.Cmd { a.dismissJob(cp.id); return nil }
 	d.footer = "Enter/Esc dismiss · ↑↓ / PgUp/PgDn scroll"
 }
 
@@ -207,14 +206,16 @@ func compressionPercent(p ops.Progress) (float64, bool) {
 	return 0, false
 }
 
+// requestCompressionCancel stops the job. It is the c key of the window; Esc
+// leaves instead (leaveJobWindow).
 func (a *App) requestCompressionCancel(id int) tea.Cmd {
 	cp := a.compressProgress
 	if cp == nil || cp.id != id {
-		return nil
+		// The window may be showing another job; find the right one by id.
+		return a.requestJobCancel(id)
 	}
 	if cp.finished {
-		a.dismissCompressionDialog(id)
-		return nil
+		return a.dismissJob(id)
 	}
 	if cp.cancelPending {
 		return nil
@@ -226,11 +227,22 @@ func (a *App) requestCompressionCancel(id int) tea.Cmd {
 	return nil
 }
 
-func (a *App) dismissCompressionDialog(id int) {
-	if cp := a.compressProgress; cp != nil && cp.id == id && cp.finished {
-		a.compressProgress = nil
-		if a.dialog != nil && a.dialog.kind == dlgCompressProgress {
-			a.dialog = nil
+// requestJobCancel is the same for a job that is not the one on screen.
+func (a *App) requestJobCancel(id int) tea.Cmd {
+	cp, ok := a.compressJobs[id]
+	if !ok || cp.finished || cp.cancelPending {
+		return nil
+	}
+	if a.cancelTask(id) {
+		cp.cancelPending = true
+		if a.compressProgress != nil && a.compressProgress.id == id {
+			a.updateCompressionDialog()
 		}
 	}
+	return nil
+}
+
+// dismissCompressionDialog forgets the job on screen once it finished.
+func (a *App) dismissCompressionDialog(id int) {
+	a.dismissJob(id)
 }

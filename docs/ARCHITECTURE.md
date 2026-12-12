@@ -642,6 +642,16 @@ Four new packages with no UI dependency. The TUI code lives in four
   the last one used; the level is remembered per format for the session.
   Changing the format regenerates an automatic path or swaps the extension of
   an edited one.
+- Long jobs (`ui/jobprogress.go`): after the dialog, `jobStartDialog` asks
+  *watch it* (Enter, and Esc as the safe default) or *run in the background*
+  (`b`). The job's state (`compressProgressState`, `videoProgressState`) is kept
+  in `App.compressJobs[id]` / `App.videoJobs[id]`, keyed by task id, and
+  `App.compressProgress` / `App.videoProgress` are only *the window that is
+  open* — so `Esc` in the window (`leaveJobWindow`) hides it while the job keeps
+  running, `⏎` in the task list (`showJob`) opens it again, and several jobs can
+  run side by side with their own bar and summary. `c` is the only key that
+  stops work; `cancelTask` marks the job canceling so the window can say it is
+  waiting for a safe stop.
 
 ### Video conversion (`internal/video`, `ui/video.go`)
 - `video.go`: the data and the detection. `Mode` is `shrink` (re-encode
@@ -661,16 +671,21 @@ Four new packages with no UI dependency. The TUI code lives in four
   pipe:1 -stats_period 0.3 -y -i SRC … -movflags +faststart OUT`. Progress is
   `out_time_ms` against the probed duration, re-expressed as
   `ops.Progress{Phase: "compressing", ByteOnly: true}`, the shape the existing
-  progress dialog already renders. Several sources are joined through the
-  concat demuxer (a temporary list with single quotes escaped). Only a
-  successful exit publishes the file (`ops.PlaceFile`, honouring `Overwrite`);
+  progress dialog already renders. A job has exactly one source: several
+  marked videos are converted as a batch, one job each (the UI expands the
+  selection, numbering output names that would collide), which is why one
+  failure cannot take the others down. Only a successful exit publishes the file (`ops.PlaceFile`, honouring `Overwrite`);
   cancel kills the group and every path removes the temporary file. Stdout is
   drained with the same two-second grace the 7-Zip backend uses, so a helper
   holding the pipe cannot hang the job.
 - UI: `ui/video.go` is the dialog (`dlgVideo`, three `selector` rows — mode,
   quality, size — and a file-name field), `ui/video_progress.go` the progress
   window and completion summary (`dlgVideoProgress`), sharing the bar, the
-  cancel rules and the pulse with `compress_progress.go`. `V`
+  leave/cancel rules and the pulse with `compress_progress.go`. After the
+  dialog, `jobStartDialog` (`ui/jobprogress.go`) asks whether to watch the job
+  or run it in the background; the window is a view of state that belongs to
+  the task (`App.videoJobs[id]`), not to the window, so `Esc` can leave it
+  running and `⏎` in the task list can open it again. `V`
   (`browse.video`) is advertised only for video files, in the hint bar and the
   action menu. The defaults live in `settings.VideoPrefs`
   (`video.tool/mode/quality/width`), and Settings → *Video* shows the detected

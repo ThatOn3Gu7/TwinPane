@@ -140,6 +140,7 @@ func TestCompressDialogFormatAndLevel(t *testing.T) {
 		t.Fatalf("edited name became %q", got)
 	}
 	h.press("enter")
+	h.startJob(true)
 	h.waitCompressionDone()
 	if !strings.Contains(h.view(), "Final archive size") || !strings.Contains(h.view(), "Elapsed:") || !strings.Contains(h.view(), "mine.tar.gz") {
 		t.Fatalf("completion summary lacks metadata:\n%s", h.view())
@@ -194,6 +195,7 @@ func TestCompressMultipleItemsKeepStructure(t *testing.T) {
 		t.Fatalf("typed name %q", got)
 	}
 	h.press("enter")
+	h.startJob(true)
 	h.waitCompressionDone()
 	got := tarGzNames(t, out)
 	want := []string{"a.txt", "sub/", "sub/deep/", "sub/deep/c.txt"}
@@ -251,6 +253,7 @@ func TestCompressSingleFileFormats(t *testing.T) {
 	h.press("ctrl+u", "ctrl+k")
 	h.typeText(filepath.Join(env.dst, "a.txt.gz"), true)
 	h.press("enter")
+	h.startJob(true)
 	h.waitCompressionDone()
 	if !strings.Contains(h.view(), "Compressed file size") {
 		t.Fatalf("single-file summary lacks output size:\n%s", h.view())
@@ -333,6 +336,7 @@ func TestCompressAwkwardNames(t *testing.T) {
 	h.typeText("odd-archive", false)
 	out := filepath.Join(env.src, "odd-archive.tar.gz")
 	h.press("enter")
+	h.startJob(true)
 	h.waitCompressionDone()
 	if !strings.Contains(h.reported(), "Created") {
 		t.Fatalf("report %q", h.reported())
@@ -921,6 +925,7 @@ func TestCompressCancelLeavesNothing(t *testing.T) {
 	h.typeText("cancel-test", false)
 	out := filepath.Join(env.src, "cancel-test.tar.xz")
 	h.send(key("enter"))                 // starts
+	h.startJob(true)                     // ... and asks how to run it
 	h.send(tea.KeyMsg{Type: tea.KeyEsc}) // request cancellation; the modal stays open
 	if h.a.compressProgress == nil {
 		t.Skip("compression finished before the cancel took effect")

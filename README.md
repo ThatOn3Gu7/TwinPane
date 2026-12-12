@@ -294,8 +294,8 @@ Not included: themes of your own (eleven presets ship instead — `default`,
 - **Video conversion with FFmpeg** (`V`): shrink a video (H.264/AAC at one
   of three qualities, optionally capped at 1080/720/480) or repackage it
   into an MP4 with its index first, without touching the picture. The
-  original is never changed, the result is published only on success, and
-  marked files are joined in panel order.
+  original is never changed and the result is published only on success;
+  marked videos are converted as a batch, one file each.
 - **A trash TwinPane keeps itself** (`T`): `d` moves items to TwinPane's own
   trash on every platform, including Termux and Windows; `T` shows what was
   deleted with its origin, age and size, restores it (never overwriting),
@@ -307,6 +307,10 @@ Not included: themes of your own (eleven presets ship instead — `default`,
   hint above each one; it can be edited by hand, and problems are reported
   without refusing the file. Settings → *Keys* shows its state and reloads
   it without a restart.
+- **Compressions and video conversions never hold the screen**: after the
+  dialog, Enter watches the progress window and `b` runs the job in the
+  background. The window itself can be left at any time (`Esc`) and re-opened
+  from the task list (`⏎`), running or finished; only `c` stops a job.
 - **Long paths walk instead of being cut**, and eleven theme presets ship,
   three of them built for light terminals.
 

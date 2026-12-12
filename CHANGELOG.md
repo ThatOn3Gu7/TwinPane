@@ -7,7 +7,40 @@ the tagged version as the release notes, so every release needs an entry here.
 The complete description of every feature is in
 [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
 
-## [0.11.0]
+## [Unreleased]
+
+Long jobs no longer hold the screen. A compression (`z`) or a video conversion
+(`V`) now asks whether you want to watch it or let it run in the background,
+and the progress window it opens can be left at any time with `Esc` — the job
+keeps going, says so in a notification and stays in the task list (`t`), where
+`⏎` opens the same window again, bar and summary included. Only `c` stops a
+job, in the window and in the task list. Converting several marked videos is
+now a batch: one job and one output file per video instead of a single joined
+file, so a failure in one cannot take the others down.
+
+### Changed
+- **A long job asks where its progress should go.** After `z`'s dialog or `V`'s
+  dialog, Enter watches it (as before) and `b` runs it in the background with
+  the progress in the status row. `Esc` cannot lose the work: it takes the
+  watching default, exactly like the prompt a large copy already asks.
+- **The progress window can be left.** `Esc` (or `q`) closes it and the job
+  keeps running; a notification names it and points at the task list (`⏎`
+  re-opens the window, finished or not). The summary of a finished job is still
+  re-openable, so a result cannot be lost by closing the window too early.
+- **`c` cancels, `Esc` leaves.** The old window cancelled on `Esc` and kept the
+  job on screen while it stopped; the two promises are now separate keys, and
+  the window says both. `t` opens the task list from the window.
+- **Several videos are a batch, not a join.** Marking several videos and
+  pressing `V` converts each one on its own: one task, one progress window and
+  one output file per video (`holiday.small.mp4`, `second.small.mp4`, numbered
+  `-2`, `-3` when a name is taken), named after each source. Repackaging still
+  works on one file at a time. A batch cannot be joined any more; the concat
+  demuxer is gone with it.
+- **Compression windows are per job too.** Two archives (or an archive and a
+  conversion) can run at once; each has its own window, its own progress and
+  its own summary, and leaving one does not touch the other.
+
+
 
 Every key TwinPane uses is now listed in `keybinding.json` and can be changed
 there — the panels, the overlays, the menus, the dialogs and the text fields.

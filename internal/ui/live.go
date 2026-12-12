@@ -57,6 +57,12 @@ func (a *App) watchSelectedTask() tea.Cmd {
 		a.noteStatus(lvlInfo, "No task to watch")
 		return nil
 	}
+	if _, ok := a.jobForTask(s.id); ok {
+		// A compression or video job has its own progress window, which can
+		// be re-opened even after it finished (its summary is still there).
+		a.tasks.showing = false
+		return a.showJob(s.id)
+	}
 	if !s.active() {
 		a.noteStatus(lvlInfo, "This task has finished — its result stays in the task list")
 		return nil

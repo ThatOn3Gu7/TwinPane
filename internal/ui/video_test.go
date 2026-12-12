@@ -73,6 +73,7 @@ func TestVideoDialogConverts(t *testing.T) {
 		}
 	}
 	h.press("enter")
+	h.startJob(true) // watch it, as the question offers
 	h.until("converted", func() bool { return fileExists(filepath.Join(env.src, "holiday.small.mp4")) })
 	out, err := os.Stat(filepath.Join(env.src, "holiday.small.mp4"))
 	if err != nil || out.Size() != 512 {
@@ -185,7 +186,7 @@ func TestVideoSeveralFiles(t *testing.T) {
 	h.send(tea.WindowSizeMsg{Width: 200, Height: 30})
 	h.press("V")
 	h.waitDialog(dlgVideo)
-	if !strings.Contains(h.view(), "2 files are joined") {
+	if !strings.Contains(h.view(), "2 videos are converted separately") {
 		t.Fatalf("several files not explained:\n%s", h.view())
 	}
 	h.press("down") // repackaging several files is refused, in the dialog

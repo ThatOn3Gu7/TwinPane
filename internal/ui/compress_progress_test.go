@@ -21,6 +21,7 @@ func testCompressionDialog(t *testing.T) (*harness, *opSession, *compressProgres
 	s, _ := h.a.newSession("Creating TAR.GZ", 0, req.Sources)
 	s.to = out
 	cp := &compressProgressState{id: s.id, req: req, format: f, started: h.a.now(), progress: ops.Progress{Phase: "starting"}}
+	h.a.registerJob(s.id, cp, nil)
 	h.a.compressProgress = cp
 	h.a.dialog = &dialog{kind: dlgCompressProgress, width: 72}
 	h.a.updateCompressionDialog()
@@ -36,6 +37,7 @@ func TestCompressionProgressDialogCoversEverySupportedFormat(t *testing.T) {
 			req: compress.Request{Format: f.ID, Output: out}, started: h.a.now(),
 			progress: ops.Progress{Phase: "compressing", TotalItems: 1, TotalBytes: 100, DoneBytes: 25},
 		}
+		h.a.registerJob(cp.id, cp, nil)
 		h.a.compressProgress = cp
 		h.a.dialog = &dialog{kind: dlgCompressProgress, width: 72}
 		h.a.updateCompressionDialog()

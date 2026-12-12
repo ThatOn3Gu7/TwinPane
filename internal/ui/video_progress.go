@@ -12,15 +12,16 @@ import (
 	"github.com/ThatOn3Gu7/TwinPane/internal/video"
 )
 
-// The video progress window follows the compression one (compress_progress.go)
-// step for step: the same geometry, the same bar, the same cancel rules and
-// the same summary. Only the labels differ, because a video job talks about
-// the source's duration and the size it saved rather than about items.
+// The video progress window follows the compression one step for step: the
+// same geometry, the same bar, the same leave/cancel rules and the same
+// summary. Only the labels differ, because a video job talks about the
+// source's duration and the size it saved rather than about items.
 
 const videoProgressInterval = 100 * time.Millisecond
 
-// videoProgressState is owned by the retained modal from the moment the job
-// starts until the user dismisses its final summary.
+// videoProgressState is one conversion job. Like the compression state it
+// lives in a.videoJobs until dismissed, so the window can be left and
+// re-opened (jobprogress.go). a.videoProgress is only the job on screen.
 type videoProgressState struct {
 	id            int
 	req           video.Request
@@ -86,15 +87,17 @@ func (a *App) updateVideoDialog() {
 		if vp.cancelPending {
 			d.body = append(d.body, warn("Cancellation requested — waiting for FFmpeg to stop and the temporary file to be removed."))
 		} else {
-			d.body = append(d.body, hint("Cancel is safe: the temporary file is removed and the original is untouched."))
+			d.body = append(d.body, hint("You can leave this window: Esc keeps the conversion running in the background · c cancels safely."))
 		}
-		label := "Cancel (Esc)"
+		label := "Leave it running (Esc) · Cancel (c)"
 		if vp.cancelPending {
-			label = "Cancellation pending"
+			label = "Cancellation pending · Leave (Esc)"
 		}
-		d.buttons = []button{{label: label, danger: true, run: func(a *App) tea.Cmd { return a.requestVideoCancel(vp.id) }}}
-		d.onEsc = func(a *App) tea.Cmd { return a.requestVideoCancel(vp.id) }
-		d.footer = "Esc cancel · progress continues in the background only until it is safely stopped"
+		d.buttons = []button{{label: label, run: func(a *App) tea.Cmd { return a.leaveJobWindow() }}}
+		// Esc leaves, it does not stop: a conversion can take minutes and the
+		// user must be able to close the window and come back later.
+		d.onEsc = func(a *App) tea.Cmd { return a.leaveJobWindow() }
+		d.footer = "Esc leave it running · c cancel · t task list"
 		return
 	}
 
@@ -151,8 +154,8 @@ func (a *App) updateVideoDialog() {
 	} else {
 		d.body = append(d.body, hint("No temporary output remains; any existing destination was preserved."))
 	}
-	d.buttons = []button{{label: "Dismiss (Esc)", run: func(a *App) tea.Cmd { a.dismissVideoDialog(vp.id); return nil }}}
-	d.onEsc = func(a *App) tea.Cmd { a.dismissVideoDialog(vp.id); return nil }
+	d.buttons = []button{{label: "Dismiss (Esc)", run: func(a *App) tea.Cmd { a.dismissJob(vp.id); return nil }}}
+	d.onEsc = func(a *App) tea.Cmd { a.dismissJob(vp.id); return nil }
 	d.footer = "Enter/Esc dismiss · ↑↓ / PgUp/PgDn scroll"
 }
 
@@ -187,14 +190,15 @@ func videoProgressBar(a *App, vp *videoProgressState) dline {
 	return dline{kind: lnRaw, text: "Progress: " + bar + " working"}
 }
 
+// requestVideoCancel stops the conversion. It is the c key of the window; Esc
+// leaves instead (leaveJobWindow).
 func (a *App) requestVideoCancel(id int) tea.Cmd {
 	vp := a.videoProgress
 	if vp == nil || vp.id != id {
 		return nil
 	}
 	if vp.finished {
-		a.dismissVideoDialog(id)
-		return nil
+		return a.dismissJob(id)
 	}
 	if vp.cancelPending {
 		return nil
@@ -207,10 +211,5 @@ func (a *App) requestVideoCancel(id int) tea.Cmd {
 }
 
 func (a *App) dismissVideoDialog(id int) {
-	if vp := a.videoProgress; vp != nil && vp.id == id && vp.finished {
-		a.videoProgress = nil
-		if a.dialog != nil && a.dialog.kind == dlgVideoProgress {
-			a.dialog = nil
-		}
-	}
+	a.dismissJob(id)
 }

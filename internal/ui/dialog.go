@@ -33,6 +33,7 @@ const (
 	dlgZip              // compression format/name prompt (legacy kind)
 	dlgZipExists        // overwrite an existing compressed output?
 	dlgCompressProgress // retained compression progress / completion modal
+	dlgJobStart         // "watch it or leave it running?" before a long job
 	dlgViewFind         // viewer search prompt
 
 	// video conversion (V): the format/name prompt, its overwrite question and
@@ -240,6 +241,25 @@ func (d *dialog) cancel(a *App) tea.Cmd {
 func (a *App) dialogKey(msg tea.KeyMsg) tea.Cmd {
 	d := a.dialog
 	s := msg.String()
+	if d.kind.progressWindow() && !a.jobWindowFinished() && (a.is("dialog.cancel", msg) || s == "q") {
+		// A running job's window is left, never stopped, by Esc/q: the job
+		// keeps running in the task list, and only c stops work. Leaving is
+		// what the footer promises, and it cannot lose a conversion.
+		return a.leaveJobWindow()
+	}
+	if d.kind.progressWindow() && !a.jobWindowFinished() && s == "c" {
+		if cp := a.compressProgress; cp != nil {
+			return a.requestCompressionCancel(cp.id)
+		}
+		if vp := a.videoProgress; vp != nil {
+			return a.requestVideoCancel(vp.id)
+		}
+	}
+	if d.kind.progressWindow() && !a.jobWindowFinished() && s == "t" {
+		a.leaveJobWindow()
+		a.openTasks()
+		return nil
+	}
 	if a.is("dialog.cancel", msg) {
 		return d.cancel(a)
 	}

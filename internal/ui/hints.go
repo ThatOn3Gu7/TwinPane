@@ -180,6 +180,12 @@ func (a *App) browseHints() []barItem {
 		}
 	}
 	out = append(out, a.bind("browse.tasks", "tasks"))
+	// A marked set of videos is converted as a batch (one file each), so the
+	// chip is offered for the selection as well as for one video under the
+	// cursor.
+	if nsel > 0 && a.selectedAllVideos(p) && !p.InRemote() {
+		out = append(out, a.bind("browse.video", "video"))
+	}
 	// Files open in the viewer or external app; supported archives were
 	// given their browse/extract actions near the front of the hint bar.
 	if ok && !cur.IsDir && !cur.IsParent && nsel == 0 && !isBrowsable {
@@ -392,12 +398,15 @@ func (a *App) dialogHints(d *dialog) []barItem {
 	}
 	var out []barItem
 	if len(d.buttons) == 1 && d.buttons[0].key == "" {
-		if d.kind == dlgCompressProgress {
-			action := "cancel"
-			if a.compressProgress != nil && a.compressProgress.finished {
-				action = "dismiss"
+		if d.kind.progressWindow() {
+			// Esc leaves the window (the job keeps running); c cancels it.
+			// The bar says both, because they are different promises.
+			done := a.jobWindowFinished()
+			if done {
+				out = append(out, a.bind("dialog.confirm", "dismiss"), a.bind("dialog.cancel", "dismiss"))
+			} else {
+				out = append(out, a.bind("dialog.cancel", "leave running"), item("c", "cancel", "c"))
 			}
-			out = append(out, a.bind("dialog.confirm", action), a.bind("dialog.cancel", action))
 		} else {
 			out = append(out, a.bind("dialog.confirm", "close"))
 		}

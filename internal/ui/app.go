@@ -142,10 +142,17 @@ type App struct {
 	quitting      bool
 
 	// phase 2 / 12: file operations and retained background task history
-	dialog           *dialog
-	tasks            taskManager
-	opSeq            int
+	dialog *dialog
+	tasks  taskManager
+	opSeq  int
+	// compressProgress / videoProgress are the jobs whose progress window is
+	// on screen (at most one). Every job, shown or not, lives in the maps
+	// below until its result is dismissed, so a window can be left and
+	// re-opened from the task list (jobprogress.go).
 	compressProgress *compressProgressState
+	videoProgress    *videoProgressState
+	compressJobs     map[int]*compressProgressState
+	videoJobs        map[int]*videoProgressState
 	comparisonSeq    int
 	folderSizeSeq    int
 	trasher          ops.Trasher
@@ -232,7 +239,6 @@ type App struct {
 	lastVideoMode  video.Mode
 	videoQuality   int
 	videoWidth     int
-	videoProgress  *videoProgressState
 
 	// packages (pkgsview.go): the Packages screen, the task started by a
 	// package-file install that runs without it, and the detection override
@@ -835,7 +841,9 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case compressPulseMsg:
-		if cp := a.compressProgress; cp != nil && cp.id == msg.id && !cp.finished {
+		// The pulse animates the window; it stops when the job finished or
+		// its window was left (re-opening it starts a new pulse).
+		if cp, ok := a.compressJobs[msg.id]; ok && !cp.finished && a.compressProgress == cp {
 			cp.frame++
 			a.updateCompressionDialog()
 			return a, a.compressPulse(msg.id)
@@ -843,7 +851,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case videoPulseMsg:
-		if vp := a.videoProgress; vp != nil && vp.id == msg.id && !vp.finished {
+		if vp, ok := a.videoJobs[msg.id]; ok && !vp.finished && a.videoProgress == vp {
 			vp.frame++
 			a.updateVideoDialog()
 			return a, a.videoPulse(msg.id)

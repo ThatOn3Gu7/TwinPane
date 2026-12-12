@@ -644,6 +644,7 @@ func TestCreateZipFromSelection(t *testing.T) {
 		t.Fatalf("typed archive name %q", h.a.dialog.input.Value())
 	}
 	h.press("enter")
+	h.startJob(true)
 	h.idle()
 	h.waitCompressionDone()
 	if !strings.Contains(h.reported(), "selection.zip") {
@@ -678,6 +679,7 @@ func TestCreateZipExcludesItselfAndAsksBeforeOverwrite(t *testing.T) {
 	out := filepath.Join(env.src, "sub", "self.zip")
 	h.typeText(out, true)
 	h.press("enter")
+	h.startJob(true)
 	h.idle()
 	h.waitCompressionDone()
 	arc, err := archive.Open(out)
@@ -712,6 +714,7 @@ func TestCreateZipExcludesItselfAndAsksBeforeOverwrite(t *testing.T) {
 	h.typeText(filepath.Join(env.dst, "a.zip"), true)
 	h.press("enter")
 	h.press("o")
+	h.startJob(true)
 	h.idle()
 	h.waitCompressionDone()
 	if a, err := archive.Open(filepath.Join(env.dst, "a.zip")); err != nil || a.Files != 1 {
@@ -723,6 +726,7 @@ func TestCreateZipExcludesItselfAndAsksBeforeOverwrite(t *testing.T) {
 	h.press("z", "ctrl+u", "ctrl+k")
 	h.typeText(filepath.Join(env.root, "nope", "x.zip"), true)
 	h.press("enter")
+	h.startJob(true)
 	h.idle()
 	h.waitCompressionDone()
 	if !strings.Contains(strings.ToLower(h.view()), "destination folder") || !strings.Contains(strings.ToLower(h.view()), "temporary output") {

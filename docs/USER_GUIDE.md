@@ -293,12 +293,16 @@ into noise.
 - `t` or `Esc` closes the view. Quitting is blocked while tasks are active;
   `q` opens the view, where you can wait or cancel.
 - Operations that need a safety or conflict decision show their prompts one at
-  a time. Archive creation keeps its dedicated progress dialog visible through
-  completion or failure.
+  a time. Compressions and video conversions ask where their progress should go
+  (watch the window or run in the background), and their window can be left at
+  any time — `⏎` on the task re-opens it, running or finished.
 
 **Background or watch?** A copy, move or delete that is clearly going to take a
 while asks how it should run: *stay and watch* (the default; `Esc` picks it too)
-or *run in background* (`b`). The question appears when the operation estimates
+or *run in background* (`b`). Compression (`z`) and video conversion (`V`) ask
+the same question for **every** job — one video or one folder can take minutes —
+and their progress window can be left at any time with `Esc`, which keeps the
+job running rather than cancelling it. The question appears when the operation estimates
 at least **256 MiB** of files or **500 entries**; a transfer is estimated with a
 bounded walk that stops after 4000 entries, and a delete reuses the counts its
 safety check already made. Anything smaller — the ordinary copy of a file or
@@ -888,13 +892,16 @@ directory containing the source item(s), so the new archive is beside them:
   devices are left out and reported. The new file is never added to itself.
 - **Safety and progress:** the output is written to an operation-owned
   temporary file in the destination folder and published only when complete.
-  Cancelling (`Esc`) or an error removes that temporary output; an existing
-  file is replaced only after a confirmation. A modal dialog stays above the
-  file manager and shows the format, destination, current status/file and
-  progress. It uses a percentage only when the total is known; otherwise it
-  shows indeterminate progress. The dialog stays open for the completion or
-  cleanup/error summary. Cancellation remains pending while an uninterruptible
-  codec finishes its current work. 7-Zip is started directly, without a shell (file names are
+  Cancelling (`c`, or `Esc` inside the dialog before the job starts) or an
+  error removes that temporary output; an existing file is replaced only after
+  a confirmation. After `Enter`, TwinPane asks **watch it or run in the
+  background** (`b`); watching opens a progress window that uses a percentage
+  only when the total is known and indeterminate progress otherwise. That
+  window can be **left at any time**: `Esc` closes it and the archive keeps
+  being written (a notification says so, the status row shows the percentage,
+  and `⏎` on the task re-opens the window). `c` cancels, `t` opens the task
+  list. Cancellation remains pending while an uninterruptible codec finishes
+  its current work, and the summary stays available in the task list. 7-Zip is started directly, without a shell (file names are
   passed after `--`, with `-spd` so `*`, `?` and `@` stay literal), and
   cancelling stops its whole process group.
 - ZIP archives and, since v0.9.0, TAR-family archives can be **browsed
@@ -1799,24 +1806,38 @@ shrinks it, and the useful operation is a re-encode.
   as a temporary file in the same folder and renamed only after FFmpeg
   succeeded. A cancel, a failure or a full disk leaves no partial file, and an
   existing destination is never replaced without asking.
-- **Several marked files are joined** into one video, in the order the panel
-  lists them (the concat demuxer); repackaging copies one file's streams, so
-  it is offered for a single file only and says why otherwise.
+- **Several marked files are converted separately** — one job and one output
+  file per video, all at once. Each result is named after its own source
+  (`holiday.small.mp4`, `second.small.mp4`, …); when a name is already taken it
+  is numbered (`second.small-2.mp4`) instead of replacing anything. Repackaging
+  copies one file's streams, so it is offered for a single file only and says
+  why otherwise.
 - **Anything that is not a video is refused** with the reason, naming the
   extensions TwinPane recognises, and `V` only appears in the hint bar and the
   action menu where it applies.
-- **The progress window is the compression one**: a percentage from
-  `ffprobe`'s duration when it is available, a moving bar when it is not,
-  `Esc` to cancel, `Enter`/`Esc` to dismiss the summary, and the same entry in
-  the task list. The summary names the source size, the result size and how
-  much smaller it got.
+- **Watch it or leave it running.** After `Enter` starts the job, TwinPane
+  asks where the progress should go: **Enter** opens the progress window (a
+  percentage from `ffprobe`'s duration when it is available, a moving bar when
+  it is not) and **`b`** runs the job in the background, with the progress in
+  the status row. `Esc` takes the watching default, so it can never lose the
+  work.
+- **The progress window can be left.** `Esc` (or `q`) closes it and the
+  conversion keeps running: a notification says so, the status row keeps the
+  percentage, and the task list (`t`) has the job — `⏎` there opens the same
+  window again, with its bar or, once it finished, its summary. **`c` cancels**
+  (the original is untouched, the temporary file is removed); `Esc` never
+  cancels. `t` opens the task list from the window too.
+- **The summary** names the source size, the result size and how much smaller
+  it got, and stays available in the task list after the window is closed.
 - **FFmpeg is an optional program**, used when it is installed (`pkg install
   ffmpeg` in Termux, `apt install ffmpeg` elsewhere) and reported with that
   hint when it is missing. Settings → *Video* can point TwinPane at a specific
   build instead.
 
 Keys in the dialog: `↑`/`↓` mode, `PgUp`/`PgDn` quality, `Ctrl+↑`/`Ctrl+↓`
-size, `Enter` start, `Esc` cancel. The mode, quality and size are remembered
+size, `Enter` start, `Esc` cancel. Then Enter watches the job and `b` runs it
+in the background; in the progress window `Esc` leaves it running, `c` cancels
+and `t` opens the task list. The mode, quality and size are remembered
 in `settings.json`.
 
 ## Packages (`I`)
