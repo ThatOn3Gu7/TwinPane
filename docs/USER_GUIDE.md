@@ -183,10 +183,12 @@ scrolling as local files.
   into the folder you are browsing — and both are removed as soon as the text
   is in memory. A cancelled, failed or oversized preview leaves nothing
   behind, and it never appears in a panel listing.
-- **Cancellation.** `Esc` while the file is loading stops the transfer
-  immediately (`Esc cancels the transfer` is shown while it runs); rclone is
-  interrupted, its partial output is discarded with the staging folder, and
-  the panel is exactly where it was.
+- **Cancellation.** `Esc` while a remote *preview or listing* is loading stops
+  that load immediately (`Esc cancels the transfer` is shown while it runs);
+  rclone is interrupted, its partial output is discarded with the staging
+  folder, and the panel is exactly where it was. Esc never stops a **task**,
+  though — a copy to or from a cloud remote is cancelled with `c` in the task
+  view or `Ctrl+C`, like any other background work.
 - **Errors are rclone's.** A provider that refuses the read (server-side
   documents such as Google Docs, unsupported operations, an expired login) or
   fails halfway is reported with rclone's own explanation; a read that broke
