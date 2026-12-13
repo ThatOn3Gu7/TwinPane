@@ -12,6 +12,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/ThatOn3Gu7/TwinPane/internal/fsys"
+	"github.com/ThatOn3Gu7/TwinPane/internal/jobs"
 	"github.com/ThatOn3Gu7/TwinPane/internal/ops"
 )
 
@@ -115,6 +116,13 @@ type opSession struct {
 	after func(*App)
 
 	hist opHistory // persistent history record (history.go)
+
+	// detachedKind is the job type of a task that runs in a worker process
+	// (jobworker.go); "" for work that runs in this process.
+	detachedKind jobs.Kind
+	// adopted marks a task taken over from an earlier session: the worker
+	// holds the job, not this process.
+	adopted bool
 }
 
 func (s *opSession) active() bool {
@@ -337,6 +345,15 @@ func (a *App) cancelTask(id int) bool {
 	a.tasks.removePrompts(id)
 	if s.cancel != nil {
 		s.cancel()
+	}
+	if a.detached[id] != nil {
+		// The work belongs to a worker process: stopping it is a request to
+		// that worker, and its outcome arrives like any other result.
+		if !a.cancelDetached(s) {
+			s.canceling, s.state = false, taskRunning
+			a.markJobCanceling(id, false)
+		}
+		return true
 	}
 	switch s.waitingFor {
 	case "delete confirmation":

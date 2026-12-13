@@ -540,6 +540,9 @@ func (s *Store) Update(id string, u Update) {
 		if len(u.Sources) > 0 {
 			r.Sources = clipList(u.Sources, maxSources)
 		}
+		if !u.Started.IsZero() && (r.Started.IsZero() || u.Started.Before(r.Started)) {
+			r.Started = u.Started
+		}
 		if len(u.Items) > 0 {
 			r.Items = clipList(u.Items, maxItems)
 		}
@@ -554,6 +557,9 @@ type Update struct {
 	Dest    string
 	Sources []string
 	Items   []string
+	// Started corrects the start time of a record begun by a run that took
+	// the job over from an earlier one: the work started before this run.
+	Started time.Time
 }
 
 // Add records an operation that is already finished (a quick foreground
@@ -591,6 +597,30 @@ func (s *Store) Add(r Record) string {
 	sess.Ops = append([]Record{r}, sess.Ops...)
 	s.persistLocked()
 	return r.ID
+}
+
+// Drop removes a record from this run's session. It is used for work that
+// outlives the run: a job in a detached process is recorded by the next start
+// (with its real outcome), so this run must not leave a record that would be
+// marked interrupted.
+func (s *Store) Drop(id string) {
+	if s == nil || id == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.readOnly || s.current < 0 || s.current >= len(s.sessions) {
+		return
+	}
+	sess := &s.sessions[s.current]
+	for i := range sess.Ops {
+		if sess.Ops[i].ID != id {
+			continue
+		}
+		sess.Ops = append(sess.Ops[:i], sess.Ops[i+1:]...)
+		s.persistLocked()
+		return
+	}
 }
 
 // Finish carries the outcome of an operation.

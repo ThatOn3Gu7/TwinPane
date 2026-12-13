@@ -189,6 +189,14 @@ func (e *opsEnv) launched() [][]string {
 // newOpsApp creates root/src (left panel) and root/dst (right panel).
 func newOpsApp(t *testing.T, tr ops.Trasher, edEnv *editor.Env) (*harness, *opsEnv) {
 	t.Helper()
+	return newOpsAppConfigured(t, tr, edEnv, nil)
+}
+
+// newOpsAppConfigured is newOpsApp with a chance to change the options before
+// the app is built (a test that needs the jobs folder, for instance, must set
+// it before Init adopts the jobs of earlier sessions).
+func newOpsAppConfigured(t *testing.T, tr ops.Trasher, edEnv *editor.Env, cfg func(*Options)) (*harness, *opsEnv) {
+	t.Helper()
 	root := t.TempDir()
 	env := &opsEnv{root: root, src: filepath.Join(root, "src"), dst: filepath.Join(root, "dst"), trash: filepath.Join(root, "Trash")}
 	for _, d := range []string{env.src, env.dst, filepath.Join(env.src, "sub", "deep")} {
@@ -217,7 +225,7 @@ func newOpsApp(t *testing.T, tr ops.Trasher, edEnv *editor.Env) (*harness, *opsE
 	env.tools = map[string]bool{}
 	env.hide = map[string]bool{}
 	env.bmPath = filepath.Join(root, "config", "bookmarks.json")
-	a := New(Options{Version: "test", StartDir: env.src, Trasher: tr, EditorEnv: edEnv,
+	opts := Options{Version: "test", StartDir: env.src, Trasher: tr, EditorEnv: edEnv,
 		Getenv: func(k string) string { return env.env[k] },
 		GOOS:   "linux",
 		LookPath: func(n string) (string, error) {
@@ -255,7 +263,11 @@ func newOpsApp(t *testing.T, tr ops.Trasher, edEnv *editor.Env) (*harness, *opsE
 			}
 			err := env.execErr
 			return func() tea.Msg { return fn(err) }
-		}})
+		}}
+	if cfg != nil {
+		cfg(&opts)
+	}
+	a := New(opts)
 	h := &harness{t: t, a: a, msgs: make(chan tea.Msg, 256)}
 	h.send(tea.WindowSizeMsg{Width: 100, Height: 30})
 	h.exec(a.Init())

@@ -88,6 +88,10 @@ func (a *App) updateVideoDialog() {
 			d.body = append(d.body, warn("Cancellation requested — waiting for FFmpeg to stop and the temporary file to be removed."))
 		} else {
 			d.body = append(d.body, hint("You can leave this window: Esc keeps the conversion running in the background · c cancels safely."))
+			if a.detachedEnabled() {
+				// A conversion can outlive the interface, not only the window.
+				d.body = append(d.body, hint("The conversion runs in its own process, so it also survives quitting TwinPane and reports its result on the next start."))
+			}
 		}
 		// Two separate buttons, because they are two separate promises: Esc
 		// leaves the job running, c stops it. One combined label used to make

@@ -456,6 +456,16 @@ func (a *App) launchVideo(srcIdx int, req video.Request, version string, watch b
 		a.updateVideoDialog()
 		pulse = a.videoPulse(s.id)
 	}
+	// A conversion runs in a detached worker: quitting TwinPane does not stop
+	// it, and the next start reports how it ended (jobworker.go).
+	// No listener for this session: the worker never posts to its channel
+	// (jobworker.go), so waiting on one would leak a goroutine per job.
+	if a.detachedEnabled() {
+		if !a.startDetached(s, specForVideo(title, req), watch) {
+			return nil
+		}
+		return tea.Batch(pulse, a.pollJobs(nil))
+	}
 	h := a.hooks(ctx, s)
 	go func() {
 		res := video.Run(ctx, req, h)

@@ -23,7 +23,33 @@ progress windows, dismisses notifications and leaves archives, and a task ends
 only when it finishes or when you cancel it on purpose — `c` in the task list,
 `c` in its progress window, or `Ctrl+C`.
 
+Those jobs now outlive TwinPane itself. A compression (`z`) and a video
+conversion (`V`) run in a worker process of their own, so quitting — `q`,
+`Ctrl+C`, a closed terminal or a crash — leaves them running: the archive is
+still written, and the next start reports how it went. Each job keeps one
+small file in the configuration folder (`$TWINPANE_CONFIG_DIR/jobs/`, default
+`~/.config/twinpane/jobs/`), which is how a later start finds it. Only work
+that can still *ask* you something (a conflicting copy, a disk that is filling
+up, a delete confirmation) keeps the screen, because that question needs a
+screen to be asked on.
+
 ### Changed
+- **Quitting no longer waits for a long job.** `q` while only a compression or
+  a conversion is running leaves at once and the status row says the job keeps
+  running; a copy, move or delete still refuses to quit, since those can ask a
+  question in the middle of the work.
+- **The next start reports what you left behind.** A job still running is
+  adopted into the task list with a live bar and a working `c`; one that
+  finished while TwinPane was closed is recorded in the history and reported
+  with its result; one whose worker was killed (crash, power cut) is recorded
+  as `INTERRUPTED` instead of staying "running" forever.
+- **The job window says the promise out loud.** The compression and conversion
+  windows now state that the job runs in its own process, so it survives
+  quitting TwinPane and reports its result on the next start.
+- **A `Ctrl+C` outside the key loop no longer kills TwinPane.** While an editor
+  or the viewer has the terminal, `Ctrl+C` stops that program and TwinPane
+  carries on with the terminal restored, instead of dying with the terminal
+  left in raw mode.
 - **A long job asks where its progress should go.** After `z`'s dialog or `V`'s
   dialog, Enter watches it (as before) and `b` runs it in the background with
   the progress in the status row. `Esc` cannot lose the work: it takes the

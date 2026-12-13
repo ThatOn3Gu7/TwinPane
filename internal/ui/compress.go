@@ -322,6 +322,17 @@ func (a *App) startZip(srcIdx int, req compress.Request) tea.Cmd {
 			a.updateCompressionDialog()
 			pulse = a.compressPulse(s.id)
 		}
+		// A long job runs in a detached worker, so it survives TwinPane
+		// exiting and reports back on a later start (jobworker.go). Without a
+		// jobs folder (tests, embedders) it runs here, as it always did.
+		// No listener for this session: the worker never posts to its channel
+		// (jobworker.go), so waiting on one would leak a goroutine per job.
+		if a.detachedEnabled() {
+			if !a.startDetached(s, specForCompress(title, req), watch) {
+				return nil
+			}
+			return tea.Batch(pulse, a.pollJobs(nil))
+		}
 		h := a.hooks(ctx, s)
 		go func() {
 			res := compress.Create(ctx, req, h)

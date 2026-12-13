@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"runtime"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -12,6 +13,7 @@ import (
 	"github.com/ThatOn3Gu7/TwinPane/internal/activity"
 	"github.com/ThatOn3Gu7/TwinPane/internal/editor"
 	"github.com/ThatOn3Gu7/TwinPane/internal/history"
+	"github.com/ThatOn3Gu7/TwinPane/internal/jobs"
 	"github.com/ThatOn3Gu7/TwinPane/internal/keybinding"
 	"github.com/ThatOn3Gu7/TwinPane/internal/settings"
 	"github.com/ThatOn3Gu7/TwinPane/internal/ui"
@@ -29,6 +31,7 @@ func main() {
 	logSize := flag.Int("log-size", 0, "rotate the activity log at this many KiB (64–16384)")
 	logDays := flag.Int("log-days", 0, "delete rotated activity logs older than this many days (1–365)")
 	noLog := flag.Bool("no-log", false, "write no activity log for this run")
+	runJob := flag.String("run-job", "", "run the background job described by this state file and exit (internal)")
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "TwinPane %s — dual-pane terminal file manager\n\n", version)
 		fmt.Fprintf(os.Stderr, "Usage: twinpane [--version] [--no-mouse] [--no-editor-tips] [--log FILE]\n\n")
@@ -39,14 +42,35 @@ func main() {
 		fmt.Fprintf(os.Stderr, "it never records passwords, text-field contents or search queries.\n")
 		fmt.Fprintf(os.Stderr, "TWINPANE_LOG, TWINPANE_LOG_MODE, TWINPANE_LOG_SIZE and TWINPANE_LOG_DAYS\n")
 		fmt.Fprintf(os.Stderr, "have the same effect as the --log* flags.\n")
+		fmt.Fprintf(os.Stderr, "Long jobs run in a detached worker (twinpane --run-job FILE) and keep\n")
+		fmt.Fprintf(os.Stderr, "going when TwinPane exits; the next start reports how they ended.\n")
 	}
 	flag.Parse()
 	if *showVersion {
 		fmt.Printf("twinpane %s (%s/%s)\n", version, runtime.GOOS, runtime.GOARCH)
 		return
 	}
+	if *runJob != "" {
+		// A detached worker, not a browser: no terminal, no screen, no
+		// questions. The interface started it and reads its state file, so a
+		// failure here goes to the log (stderr is the null device).
+		if err := jobs.RunState(*runJob); err != nil {
+			fmt.Fprintf(os.Stderr, "twinpane: background job %s: %v\n", *runJob, err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	restore := editor.SaveTerminal(os.Stdin)
+	// ^C at the panels is a key TwinPane handles itself (it stops the latest
+	// task instead of killing the program). A ^C while it is *not* reading a
+	// key — with an editor or the viewer holding the terminal — must not kill
+	// it either: that would leave the shell in raw mode with nobody to restore
+	// it. The signal is caught here and dropped; the program that has the
+	// terminal is the one that should stop, and TwinPane carries on.
+	interrupts := make(chan os.Signal, 1)
+	signal.Notify(interrupts, os.Interrupt)
+	defer signal.Stop(interrupts)
 	// Mouse: the durable default lives in settings.json; the flag and
 	// TWINPANE_NO_MOUSE still override it for the session (they only ever
 	// turn mouse reporting off, as before). The program option has to be
@@ -73,6 +97,13 @@ func main() {
 		opts.HistoryPathError = histErr.Error()
 	} else {
 		opts.HistoryPath = histPath
+	}
+	// The folder of detached long jobs lives beside the history; without one
+	// the jobs still run, unreported (the interface says so once).
+	if dir, err := jobs.DefaultDir(); err != nil {
+		opts.JobsDirError = err.Error()
+	} else {
+		opts.JobsDir = dir
 	}
 	bindPath, bindErr := keybinding.DefaultPath()
 	if bindErr != nil {

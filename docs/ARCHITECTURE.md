@@ -1786,3 +1786,127 @@ The search follows the same rule: `search.IndexOptions.Skip` and
 `search.ContentOptions.Skip` prune the folders in the walker, and the indexer
 filters external-tool output (`fd`, `find`) through the same `SkipPath`, so a
 trashed file is never offered as a search result that leads back to the store.
+
+## Long jobs in a worker process (`internal/jobs`)
+
+A compression (`z`) and a video conversion (`V`) are the two operations that
+can run for many minutes and never need to ask anything: both take their
+answers up front (sources, destination, quality) and report failures as
+results. That makes them detachable — and only them. A copy, move or delete
+can still raise `ops.Hooks.Conflict` or `LowSpace` in the middle of the work,
+and a question needs a screen, so those stay goroutines of the interface and
+`Q` still refuses while one runs.
+
+### The worker
+
+`jobs.Launch(dir, spec)` writes the job's state file and starts a second
+TwinPane process with `--run-job STATE` (`jobs.RunState`). The child is
+started through `proc.Start` — the same seccomp-safe path every other child
+takes (`TestNoSeccompUnsafeProcessCalls` forbids `os/exec` outright) — with:
+
+- its own session (`Setsid` on Unix; a new process group and no console on
+  Windows), so a `Ctrl+C`, a hangup or the interface exiting cannot reach it;
+- `stdin`/`stdout`/`stderr` on `/dev/null`, so it can never write into the
+  screen the interface owns;
+- an environment without `TERM`/`TMUX`/… , so nothing in the engine believes
+  there is a terminal to talk to;
+- its own working directory (the jobs folder), since every path in a `Spec`
+  is absolute.
+
+The interface reaps the child in a goroutine and forgets it: the worker's
+lifetime is its own. `RunState` runs `video.Run` or `compress.Create` with
+`ops.Hooks{Progress: …}` only — no `Conflict`, no `LowSpace` — which is why a
+detached job uses the safe defaults the interface would use when it cannot ask
+either: an existing destination is skipped, a low disk aborts.
+
+### The state file
+
+One JSON file per job, `<config>/jobs/job-<UTC stamp>.json`
+(`bookmarks.ConfigDir`), versioned (`formatVersion`) so a newer TwinPane's
+file is never overwritten by an older one (`Prune` and `Load` keep files whose
+version is ahead). It holds the `Spec` (what to run), `PID`, `Started`/
+`Updated`, the live `ops.Progress`, and — once the job ends — the `Outcome`
+(status, summary, output, counts, per-item errors, cleanup failure, `Finished`).
+
+`Save` writes a temporary file in the same folder, `Sync`s it and renames it
+over the old one, so a reader never sees a half-written file; `saveMu`
+serialises writers inside one process. The worker rewrites it at most every
+`ProgressInterval` (250 ms), which keeps a fast engine from turning progress
+into a disk-bound job.
+
+### Stopping a job
+
+`jobs.Cancel(statePath)` writes `<state>.cancel`. That is a file rather than a
+signal on purpose: it works on every platform, does not depend on the remembered
+PID still being right (PIDs are recycled), and asks for the job's *safe* point
+instead of killing it. The worker polls it every 250 ms — and once before it
+even starts, so a request made between launch and first tick is not lost. The
+request is spent with the job: `finish` and `Remove` delete it, so a leftover
+cannot strike a later job. The engine then does what it does for any
+cancellation: the temporary file is removed, nothing is published, and the
+`Outcome` says `canceled`.
+
+### The interface side (`internal/ui/jobworker.go`)
+
+- **Starting.** `startDetached` mirrors the old path — `newSession`,
+  `historyBegin`, the `compressJobs`/`videoJobs` entry the window draws from —
+  and then hands the work over instead of starting a goroutine. A session for
+  a worker job deliberately gets **no** `s.listen()`: nothing ever posts to its
+  channel, so waiting on one would leak a goroutine per job.
+- **Following.** `pollJobs` schedules one `jobPollMsg` every 200 ms while any
+  followed task is active (`pollScheduled` keeps a single tick pending; an
+  idle interface schedules none). `handleJobPoll` loads each state file and
+  `applyDetachedProgress` copies it into the task and the job state the window
+  draws — the same fields `opProgressMsg` filled for an in-process job, so a
+  detached job's bar, window and task row are indistinguishable from a local
+  one.
+- **Finishing.** A state with an `Outcome` goes through `finishZip` /
+  `finishVideo` after `compressResultOf` / `videoResultOf` rebuild the engine's
+  result type from it — the same code an in-process job takes, so the summary,
+  the notification, the task state and the history record are produced by one
+  path rather than two.
+- **Adopting** (`Init` → `adoptJobs`, before the first frame): finished →
+  `history.Add` with the outcome's real status plus a notification, and the
+  file is removed; running → a normal task of this run with the worker's
+  progress, a live bar and a working cancel (`newSession`'s context is
+  cancelled immediately — the job belongs to the worker, not to this process);
+  stale (`Updated` older than `StaleAfter`, 3 min) → recorded as
+  `history.StatusInterrupted` with an explanation and removed. Then
+  `jobs.Prune` keeps the newest `MaxKeep` finished files. `history.load()`
+  would mark any `running` record `Interrupted` on the next start, which is
+  exactly why a handed-over job's record is *dropped* rather than left running
+  (see below) and why adoption writes an explicit final status.
+- **Cancelling.** `cancelTask` routes a worker job to `cancelDetached`, which
+  writes the request and marks the task `STOPPING` until the outcome arrives;
+  the task list, the window and `^C` all reach it through the same call.
+- **Quitting.** `Update`'s tail runs for every message — including the `Q`
+  handler, which returns to `update` first — so `releaseDetachedJobs` runs
+  exactly once: each running worker job's history record is `Drop`ped (the
+  *next* start records the real outcome; a record left `running` would only be
+  re-marked `interrupted`) and the activity log says what was left behind.
+  `Q` itself quits while the active task is a worker job, with a status note
+  issued *before* `quitting` is set, because `notify` drops messages once it
+  is.
+
+Two smaller pieces belong to the same story: `history.Store.Drop` (remove a
+record this run must not own) and `history.Update.Started` (an adopted job
+began before this run, so its record's start time is corrected). And in
+`cmd/twinpane/main.go`, `signal.Notify(os.Interrupt)` keeps a `Ctrl+C` that
+arrives while an editor or the viewer holds the terminal from killing the
+interface behind Bubble Tea's back — the terminal would be left in raw mode;
+the signal now only ever stops the program that has the terminal.
+
+### Tests
+
+- `internal/jobs`: state round-trip, `LoadDir` newest-first with damaged files
+  apart, cancel file lifecycle, `Live`/stale, `Spec.Valid`, `Prune` (running
+  and newer-version files survive), `RunState` end-to-end with the real TAR
+  engine, `RunState` cancelling against a stubbed engine (so the test measures
+  the contract, not gzip's speed), and `Launch` against a stand-in worker
+  script — `executable` is a variable for exactly that.
+- `internal/ui/jobworker_test.go`: the interface's half, with
+  `App.jobsLaunch` swapped for a stand-in that writes the state file and lets
+  the test play the worker: a finished result reaching window/history/task
+  list, quitting leaving the job running with no bogus record, `c` writing the
+  request and the cancellation being reported, adoption of a finished/running/
+  lost triple, and the same for a video conversion.

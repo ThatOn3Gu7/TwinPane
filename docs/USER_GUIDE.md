@@ -292,8 +292,11 @@ into noise.
   The actions follow the selected row: a row from an earlier run is read-only,
   so `c`, `x`, `⏎` and `w` explain that instead of acting, and the footer only
   lists what the row can do.
-- `t` or `Esc` closes the view. Quitting is blocked while tasks are active;
-  `q` opens the view, where you can wait or cancel.
+- `t` or `Esc` closes the view. Quitting is blocked while a task that can
+  still ask you something is active — a copy, move or delete — and `q` opens
+  the view, where you can wait or cancel. A compression or a video conversion
+  needs no screen, so `q` leaves immediately and the job keeps running (see
+  [Long jobs outlive TwinPane](#long-jobs-outlive-twinpane) below).
 - Operations that need a safety or conflict decision show their prompts one at
   a time. Compressions and video conversions ask where their progress should go
   (watch the window or run in the background), and their window can be left at
@@ -314,6 +317,38 @@ Sending a task to the background (by answering that question, or by leaving the
 progress window with `Esc`) shows a small notification in the bottom-right corner:
 what is running, how far it is, and `t` to see the rest. See
 [Notifications](#notifications) below.
+
+#### Long jobs outlive TwinPane
+
+A compression (`z`) and a video conversion (`V`) do not run inside TwinPane:
+each starts a small worker process of its own, which keeps the job going and
+writes its progress to a file while TwinPane is free to do anything else —
+including closing. Leaving the progress window with `Esc` was never the end of
+the work, and neither is quitting.
+
+- **Quitting leaves the job running.** `q` (or closing the terminal) while a
+  compression or a conversion is running exits at once, and the status row says
+  so: *the job keeps running after TwinPane exits; its result is reported on
+  the next start*. The archive is still written. Work that can still *ask* you
+  something — a conflicting copy, a disk that is filling up, a delete
+  confirmation — needs a screen to be asked on, so `q` keeps refusing while one
+  of those runs.
+- **The next start picks the job up.** A job still running appears in the task
+  list with its live progress and can be watched (`⏎`) or stopped (`c`) like
+  one started here. A job that finished while TwinPane was closed is recorded
+  in the history and reported with its result. One whose worker was killed — a
+  crash, a power cut — is reported as `INTERRUPTED` with an explanation
+  instead of staying "running" for ever.
+- **`c` is still the only key that stops it.** Cancelling writes a request the
+  worker reads at its next safe point, so the archive is never left half
+  written: the temporary file is removed exactly as it would be in the window,
+  and the task is reported as `CANCELED`.
+- **Where the state lives.** Every job keeps one small file in the
+  configuration folder (`$TWINPANE_CONFIG_DIR/jobs/`, default
+  `~/.config/twinpane/jobs/`), which is how a later start finds it. Finished
+  jobs are removed as they are reported and the folder keeps at most the 40
+  most recent, so it never grows. Deleting the folder does not stop a job that
+  is running — it only costs you its report.
 
 #### Notifications
 
@@ -2121,8 +2156,8 @@ applying.
 [--log-days N] [--no-log]`. `TWINPANE_NO_MOUSE=1` works like `--no-mouse`;
 `TWINPANE_LOG`, `TWINPANE_LOG_MODE`, `TWINPANE_LOG_SIZE` and
 `TWINPANE_LOG_DAYS` work like the `--log*` flags, and `TWINPANE_CONFIG_DIR`
-moves `settings.json`, `bookmarks.json`, `history.json`, `keybinding.json`
-and `activity.jsonl`.
+moves `settings.json`, `bookmarks.json`, `history.json`, `keybinding.json`,
+`activity.jsonl` and the `jobs/` folder of running long jobs.
 
 **Search box:** type to filter, `↑`/`↓` `PgUp`/`PgDn` move, `Enter` jumps to the
 item, `F4` edits, `Tab` switches between the text field and the result list.
@@ -2242,8 +2277,10 @@ including the end-to-end test scripts, are in
 - The free-space check is an estimate (it doesn't subtract files that would
   be overwritten).
 - Long-running operations run in the background and are tracked in the task
-  view (`t`); panels remain usable. Quitting is blocked while tasks are active,
-  and a slow operation may take time to stop safely after cancellation.
+  view (`t`); panels remain usable. Quitting is blocked while a task that can
+  still ask you something is active (a copy, move or delete); a compression or
+  a video conversion runs in its own process, so it keeps going after TwinPane
+  exits. A slow operation may take time to stop safely after cancellation.
 - "Rename without replacing" is atomic on Linux (`renameat2`), macOS
   (`renamex_np`) and Windows (`MoveFileEx`). On other systems it is a check
   followed by a rename, so there is a tiny race window if another program

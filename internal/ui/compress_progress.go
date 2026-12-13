@@ -82,6 +82,11 @@ func (a *App) updateCompressionDialog() {
 			d.body = append(d.body, warn("Cancellation requested — waiting for the current safe stopping point and temporary-file cleanup."))
 		} else {
 			d.body = append(d.body, hint("You can leave this window: Esc keeps the job running in the background · c cancels safely."))
+			if a.detachedEnabled() {
+				// The strongest promise the window can make: this is not a
+				// goroutine that ends with the interface.
+				d.body = append(d.body, hint("The job runs in its own process, so it also survives quitting TwinPane and reports its result on the next start."))
+			}
 		}
 		// Two separate buttons, because they are two separate promises: Esc
 		// leaves the job running, c stops it.

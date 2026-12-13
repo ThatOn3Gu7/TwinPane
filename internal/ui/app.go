@@ -22,6 +22,7 @@ import (
 	"github.com/ThatOn3Gu7/TwinPane/internal/editor"
 	"github.com/ThatOn3Gu7/TwinPane/internal/fsys"
 	"github.com/ThatOn3Gu7/TwinPane/internal/history"
+	"github.com/ThatOn3Gu7/TwinPane/internal/jobs"
 	"github.com/ThatOn3Gu7/TwinPane/internal/keybinding"
 	"github.com/ThatOn3Gu7/TwinPane/internal/opener"
 	"github.com/ThatOn3Gu7/TwinPane/internal/ops"
@@ -95,6 +96,13 @@ type Options struct {
 	// HistoryPathError reports a failure resolving the default history path.
 	HistoryPathError string
 
+	// JobsDir is the folder of long jobs that run in a detached process (see
+	// internal/jobs). Empty keeps those jobs in this process, where they end
+	// with it (tests, embedders).
+	JobsDir string
+	// JobsDirError reports a failure resolving the default jobs folder.
+	JobsDirError string
+
 	// ActivityPath is the User Activity Log file. Empty disables the log
 	// (tests, embedders); the command sets activity.DefaultPath().
 	ActivityPath string
@@ -153,6 +161,18 @@ type App struct {
 	videoProgress    *videoProgressState
 	compressJobs     map[int]*compressProgressState
 	videoJobs        map[int]*videoProgressState
+	// detached maps a task id to the state file of the worker process that
+	// runs it (jobworker.go). A job in this map is work whose life does not
+	// depend on this process: quitting leaves it running.
+	detached map[int]*detachedJob
+	// jobsDir is the folder the workers write their state files to; empty
+	// keeps long jobs in this process.
+	jobsDir string
+	// jobsLaunch starts a worker for a job; tests put their own stand-in here
+	// so they never spawn a process (jobworker.go).
+	jobsLaunch       func(dir string, st *jobs.State) (string, error)
+	pollScheduled    bool // a job-state poll tick is pending
+	detachedReleased bool // the worker jobs of this run were handed over at quit
 	comparisonSeq    int
 	folderSizeSeq    int
 	trasher          ops.Trasher
@@ -346,6 +366,11 @@ func New(opts Options) *App {
 		a.launch = func(argv []string) error { return opener.Launch(argv, opener.LaunchWait) }
 	}
 	a.formatLevels = map[compress.ID]int{}
+	// Detached long jobs: their state files live beside the history, so the
+	// next start can report how they ended even if this one is gone.
+	a.jobsDir = opts.JobsDir
+	// Long jobs start in a worker process of their own (jobworker.go).
+	a.jobsLaunch = jobs.Launch
 	// Defaults matching historic behaviour; the settings file overrides them.
 	a.focusPreview = true
 	a.tipsPref = true
@@ -414,6 +439,9 @@ func New(opts Options) *App {
 		notices = append(notices, "history: "+historyErr.Error())
 	}
 	notices = append(notices, a.keybindNotices()...)
+	if opts.JobsDirError != "" {
+		notices = append(notices, "jobs: "+opts.JobsDirError+" — long jobs will stop when TwinPane exits")
+	}
 	if note := a.takeTrashRecreated(); note != "" {
 		notices = append(notices, note)
 	}
@@ -437,7 +465,8 @@ func New(opts Options) *App {
 }
 
 // Init loads both panels in their configured startup folders (settings:
-// startup left/right, both overridden by Options.StartDir; empty = home).
+// startup left/right, both overridden by Options.StartDir; empty = home) and
+// adopts the long jobs of earlier sessions that ran in a worker process.
 func (a *App) Init() tea.Cmd {
 	return tea.Batch(
 		tea.SetWindowTitle("TwinPane"),
@@ -446,6 +475,9 @@ func (a *App) Init() tea.Cmd {
 		// Removing expired items needs no daemon: it happens when TwinPane
 		// starts, and every few hours while it stays open.
 		a.trashSweepCmd(),
+		// Jobs that kept running (or finished) while TwinPane was closed are
+		// reported now, on a usable screen (jobworker.go).
+		a.adoptJobs(),
 	)
 }
 
@@ -695,10 +727,17 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	a.syncBadges()
 	a.syncMode()
 	a.logUIChanges()
+	if a.quitting && !a.detachedReleased {
+		// Quitting does not stop a worker process: the jobs it runs outlive
+		// this interface and the next start reports how they ended.
+		a.detachedReleased = true
+		a.releaseDetachedJobs()
+	}
 	if a.quitting && !a.actExited {
 		a.actExited = true
 		a.closeActivityLog()
 	}
+	cmd = a.pollJobs(cmd)
 	return m, a.syncNotice(a.syncSpinner(a.syncPathScroll(cmd)))
 }
 
@@ -933,6 +972,11 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.logNavigation(msg.PanelID, wasPath, p.Path())
 		return a, nil
 
+	case jobPollMsg:
+		// A tick asking for the state files of the jobs that run in a worker
+		// process (jobworker.go).
+		return a, a.handleJobPoll()
+
 	case remotesMsg:
 		a.remotesLoaded(msg)
 		return a, nil
@@ -1141,6 +1185,15 @@ func (a *App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return a, a.openActivityView()
 	case k.Quit.Matches(msg):
 		if s := a.tasks.latestActive(); s != nil {
+			if a.detached[s.id] != nil {
+				// Work in a worker process does not need this interface: quit
+				// and let the next start report the result, instead of making
+				// the user wait for it. The note comes first: notifications
+				// are dropped once quitting is set.
+				a.noteStatus(lvlInfo, capitalize(s.title)+" keeps running after TwinPane exits; its result is reported on the next start")
+				a.quitting = true
+				return a, tea.Quit
+			}
 			a.openTasks()
 			a.noteStatus(lvlWarn, "Background operations are still running; wait or cancel them in the task view before quitting")
 			return a, nil
