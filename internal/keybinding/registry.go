@@ -125,7 +125,7 @@ var actions = []Action{
 	{Name: "browse.delete", Section: SecBrowse, Keys: []string{"d", "f8", "delete"}, Desc: "delete", Label: "d/F8/Del", Hint: "moves the marked entries (or the cursor's) to the trash after a confirmation; T restores them"},
 	{Name: "browse.edit", Section: SecBrowse, Keys: []string{"e", "f4"}, Desc: "edit in the default editor", Label: "e/F4", Hint: "opens the file in your text editor"},
 	{Name: "browse.editWith", Section: SecBrowse, Keys: []string{"E"}, Desc: "edit with (choose editor)", Label: "E", Hint: "asks which installed editor to open the file with"},
-	{Name: "browse.cancel", Section: SecBrowse, Keys: []string{"esc"}, Desc: "cancel dialog / operation", Label: "Esc", Essential: true, Hint: "closes the dialog or stops the operation that is open; it never closes the panels"},
+	{Name: "browse.cancel", Section: SecBrowse, Keys: []string{"esc"}, Desc: "close / leave (never stop a task)", Label: "Esc", Essential: true, Hint: "closes a dialog, dismisses a message, leaves an archive or a progress window; it never stops a background task"},
 	{Name: "browse.tasks", Section: SecBrowse, Keys: []string{"t"}, Desc: "tasks & operation history", Label: "t", Hint: "shows the background operations and their history"},
 	{Name: "browse.help", Section: SecBrowse, Keys: []string{"?", "f1"}, Desc: "toggle help", Label: "?", Hint: "shows the key reference you are reading now"},
 	{Name: "browse.settings", Section: SecBrowse, Keys: []string{"f9", "ctrl+s"}, Desc: "settings", Label: "F9 / ^S", Hint: "opens the settings window (theme, sort, editor, keys, log, ...)"},

@@ -651,7 +651,14 @@ Four new packages with no UI dependency. The TUI code lives in four
   running, `⏎` in the task list (`showJob`) opens it again, and several jobs can
   run side by side with their own bar and summary. `c` is the only key that
   stops work; `cancelTask` marks the job canceling so the window can say it is
-  waiting for a safe stop.
+  waiting for a safe stop. The window's buttons are two real buttons for the
+  same reason: the neutral *Leave it running (Esc)* is the highlighted default
+  and never stops anything, and *Cancel (c)* is the only one that does.
+- Esc is never a task kill: `handleKey`'s `browse.cancel` arm only cancels a
+  running *panel load* (or leaves an archive). Stopping a task from the panels
+  is `browse.interrupt` (`^C`) alone, or `c` in the task view / a progress
+  window. `noticeEscDismisses` follows: a running task no longer makes the
+  notification keep Esc for itself, because Esc cannot disturb the task.
 
 ### Video conversion (`internal/video`, `ui/video.go`)
 - `video.go`: the data and the detection. `Mode` is `shrink` (re-encode

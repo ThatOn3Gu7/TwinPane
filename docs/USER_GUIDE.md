@@ -1143,9 +1143,9 @@ overflows. Tap targets cover the whole chip and description.
     get a new subfolder named after the archive.
   - The destination is editable, so you can choose another folder. Missing
     folders are created; `~/` and relative paths work.
-  - Progress, `Esc` to cancel, and the conflict dialog (Skip / Overwrite /
-    Cancel all, "apply to all") and low-space warning are the same as for
-    copying. A summary and a problem report follow.
+  - Progress, `Ctrl+C` (or `c` in the task view) to cancel, and the conflict
+    dialog (Skip / Overwrite / Cancel all, "apply to all") and low-space
+    warning are the same as for copying. A summary and a problem report follow.
 - **Create:** `z` makes a ZIP of the selection (or the item under the
   cursor). The default output is in the current panel's folder. The name field
   starts at `.zip` with the cursor before the dot; the name and full path are
@@ -1264,8 +1264,11 @@ shown in the **other panel**.
   source and destination.
 - Since v0.9.0, copy runs as a background task with live progress (items,
   bytes, percentage, current path and error count). The panels remain usable;
-  press `t` for task details. `Esc` or `Ctrl+C` cancels the latest active task, or use `c` in the
-  task view to cancel the selected one.
+  press `t` for task details. `Ctrl+C` cancels the latest active task, or use
+  `c` in the task view to cancel the selected one. **`Esc` never stops a
+  running task** — it closes what is open and dismisses messages, so it is
+  always safe to press. Ending a task is deliberate: `c` in the task view, `c`
+  in a progress window, or `Ctrl+C`. Otherwise tasks simply run to the end.
 - **Never overwrites silently.** For each existing destination you choose
   **Skip** (the default), **Overwrite** (files) / **Merge** (folders) or
   **Cancel all**. You can tick "apply to all remaining conflicts" (`a`). The
@@ -1470,7 +1473,7 @@ stops the plan rather than silently changing it.
 
 **Context-aware hint bar (bottom line)**
 - Shows only the keys that work on the current screen: browsing, a folder
-  that can't be read, a running operation (`Esc cancel operation`), the help
+  that can't be read, a running operation (`t tasks`), the help
   screen, the search box (text field and result list), bulk rename,
   confirmation dialogs, conflict dialogs, text fields, choosers, reports and
   the editor card. In dialogs the hints are derived from the dialog's own
@@ -2036,7 +2039,7 @@ disables tips whatever the screen says.
 | `B` | **bookmark** the current folder |
 | `b` | **bookmarks**: open (`Enter`/`1`–`9`), rename (`r`), remove (`d`), add (`a`) |
 | `i` | **storage**: total / used / free of the folder's filesystem |
-| `Esc` | cancel a dialog or active operation/scan; close a task view; leave an archive (second `Esc` can dismiss a stopping scan) |
+| `Esc` | close a dialog, dismiss the notification, stop a running load or scan, close a task view, leave an archive or a progress window — **it never stops a background task** (use `c` in the task view or `Ctrl+C`) |
 | `/` | **find**: live filename search box below the active panel's folder |
 | `Ctrl+G` (while `/` is open) | open Advanced Search |
 | `Ctrl+T` (in Advanced Search) | switch between filename and content search |

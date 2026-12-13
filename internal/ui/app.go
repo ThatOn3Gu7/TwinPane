@@ -983,6 +983,8 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, a.comparisonKey(msg)
 		}
 		if a.dialog == nil && a.is("browse.interrupt", msg) {
+			// ^C is a deliberate interrupt, so it still stops the latest task;
+			// Esc (browse.cancel) never does (see handleKey's Cancel arm).
 			if s := a.tasks.latestActive(); s != nil {
 				a.cancelTask(s.id)
 				return a, nil
@@ -1090,6 +1092,8 @@ func (a *App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return a, a.pkgKey(msg)
 	}
 	if a.is("browse.interrupt", msg) {
+		// ^C is the one key that interrupts work from the panels; with nothing
+		// running it quits. Esc deliberately does neither (see below).
 		if s := a.tasks.latestActive(); s != nil {
 			a.cancelTask(s.id)
 			return a, nil
@@ -1283,12 +1287,15 @@ func (a *App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		// local folder or remote location (see focus.go)
 		return a, a.openGoTo()
 	case k.Cancel.Matches(msg):
+		// Esc never stops a background task. A task is work the user has
+		// already started and may be waiting on, so ending it has to be a
+		// deliberate act in the place that lists tasks (c in the task view,
+		// c in a progress window, or ^C as an explicit interrupt) — not the
+		// key that closes things and dismisses messages. Before this, leaving
+		// a progress window and then pressing Esc again to clear the
+		// notification silently killed the job that had just been left.
 		if p.Loading() && p.CancelLoad() {
 			return a, nil // the cancelled load reports itself
-		}
-		if s := a.tasks.latestActive(); s != nil {
-			a.cancelTask(s.id)
-			return a, nil
 		}
 		if p.InArchive() {
 			return a, p.LeaveArchive()

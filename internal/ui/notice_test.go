@@ -349,16 +349,27 @@ func TestEscKeepsItsMeaningElsewhere(t *testing.T) {
 	if h.a.notice == nil {
 		t.Error("Esc in the task list must not dismiss the notification")
 	}
-	// Back on the panels, the running task still owns Esc: pressing it cancels
-	// the task, so the note must not promise it.
-	if a := h.a; a.noticeEscDismisses() {
-		t.Error("a running task should keep Esc for itself")
+	// Back on the panels Esc is the note's, even with a task running: Esc never
+	// stops a task (only c in the task view, c in a progress window or ^C do),
+	// so the note may promise it and dismissing must not touch the task.
+	s.state = taskRunning
+	if !h.a.noticeEscDismisses() {
+		t.Fatal("Esc must dismiss the note even while a task runs")
 	}
-	if v := ansi.Strip(h.view()); strings.Contains(v, "Esc closes") {
-		t.Errorf("the focus hint promises Esc while a task would be cancelled:\n%s", v)
+	if v := ansi.Strip(h.view()); !strings.Contains(v, "Esc closes") {
+		t.Errorf("the focus hint should name Esc on the panel screen:\n%s", v)
 	}
-	// Once nothing is left to cancel, Esc is the note's again and says so.
+	h.press("esc")
+	if h.a.notice != nil {
+		t.Fatal("Esc did not dismiss the note")
+	}
+	if s.canceling || !s.active() {
+		t.Fatal("dismissing the notification must not stop the running task")
+	}
+	// With the task finished it is still the note's, and says so.
 	s.state = taskCompleted
+	h.a.result(lvlOK, "Copy completed", "Copied 1 file")
+	h.a.notice.pinned = true
 	if !h.a.noticeEscDismisses() {
 		t.Fatal("Esc should be free again")
 	}

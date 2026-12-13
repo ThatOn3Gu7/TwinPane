@@ -83,11 +83,18 @@ func (a *App) updateCompressionDialog() {
 		} else {
 			d.body = append(d.body, hint("You can leave this window: Esc keeps the job running in the background · c cancels safely."))
 		}
-		cancelLabel := "Leave it running (Esc) · Cancel (c)"
+		// Two separate buttons, because they are two separate promises: Esc
+		// leaves the job running, c stops it.
+		cancel := button{label: "Cancel (c)", key: "c", danger: true,
+			run: func(a *App) tea.Cmd { return a.requestCompressionCancel(cp.id) }}
 		if cp.cancelPending {
-			cancelLabel = "Cancellation pending · Leave (Esc)"
+			cancel = button{label: "Cancellation pending", key: "c", danger: true,
+				run: func(a *App) tea.Cmd { return a.requestCompressionCancel(cp.id) }}
 		}
-		d.buttons = []button{{label: cancelLabel, run: func(a *App) tea.Cmd { return a.leaveJobWindow() }}}
+		d.buttons = []button{
+			{label: "Leave it running (Esc)", run: func(a *App) tea.Cmd { return a.leaveJobWindow() }},
+			cancel,
+		}
 		// Esc leaves (never stops): stopping work is c in the window, as in
 		// the live window of a large copy.
 		d.onEsc = func(a *App) tea.Cmd { return a.leaveJobWindow() }

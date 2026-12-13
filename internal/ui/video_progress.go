@@ -89,11 +89,19 @@ func (a *App) updateVideoDialog() {
 		} else {
 			d.body = append(d.body, hint("You can leave this window: Esc keeps the conversion running in the background · c cancels safely."))
 		}
-		label := "Leave it running (Esc) · Cancel (c)"
+		// Two separate buttons, because they are two separate promises: Esc
+		// leaves the job running, c stops it. One combined label used to make
+		// them look like a single control.
+		cancel := button{label: "Cancel (c)", key: "c", danger: true,
+			run: func(a *App) tea.Cmd { return a.requestVideoCancel(vp.id) }}
 		if vp.cancelPending {
-			label = "Cancellation pending · Leave (Esc)"
+			cancel = button{label: "Cancellation pending", key: "c", danger: true,
+				run: func(a *App) tea.Cmd { return a.requestVideoCancel(vp.id) }}
 		}
-		d.buttons = []button{{label: label, run: func(a *App) tea.Cmd { return a.leaveJobWindow() }}}
+		d.buttons = []button{
+			{label: "Leave it running (Esc)", run: func(a *App) tea.Cmd { return a.leaveJobWindow() }},
+			cancel,
+		}
 		// Esc leaves, it does not stop: a conversion can take minutes and the
 		// user must be able to close the window and come back later.
 		d.onEsc = func(a *App) tea.Cmd { return a.leaveJobWindow() }

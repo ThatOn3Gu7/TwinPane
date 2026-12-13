@@ -18,6 +18,11 @@ job, in the window and in the task list. Converting several marked videos is
 now a batch: one job and one output file per video instead of a single joined
 file, so a failure in one cannot take the others down.
 
+`Esc` no longer stops a running task **anywhere**: it closes dialogs and
+progress windows, dismisses notifications and leaves archives, and a task ends
+only when it finishes or when you cancel it on purpose — `c` in the task list,
+`c` in its progress window, or `Ctrl+C`.
+
 ### Changed
 - **A long job asks where its progress should go.** After `z`'s dialog or `V`'s
   dialog, Enter watches it (as before) and `b` runs it in the background with
@@ -36,6 +41,17 @@ file, so a failure in one cannot take the others down.
   `-2`, `-3` when a name is taken), named after each source. Repackaging still
   works on one file at a time. A batch cannot be joined any more; the concat
   demuxer is gone with it.
+- **`Esc` never kills a task.** It used to cancel the latest background task
+  from the panels, so the sequence *leave a progress window with `Esc`, press
+  `Esc` again to clear the notification* silently killed the job that had just
+  been sent to the background. Esc now only closes and dismisses; cancelling is
+  deliberate (`c` in the task view, `c` in the window, `Ctrl+C`), so a task
+  runs to the end otherwise. The notification also stops holding Esc back while
+  something runs, since Esc cannot disturb it any more.
+- **Leave and Cancel are two buttons.** The progress windows of `z` and `V`
+  used to put both promises into one highlighted label; they are now a neutral
+  **Leave it running (Esc)**, which is the highlighted default, and a separate
+  **Cancel (c)**, which is the only control that stops the job.
 - **Compression windows are per job too.** Two archives (or an archive and a
   conversion) can run at once; each has its own window, its own progress and
   its own summary, and leaving one does not touch the other.

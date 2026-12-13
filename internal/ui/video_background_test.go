@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -264,4 +265,122 @@ func TestVideoOfferedForAMarkedSet(t *testing.T) {
 	if f := h.footer(); strings.Contains(f, "video") {
 		t.Fatalf("the hint bar offers video for a mixed selection: %q", f)
 	}
+}
+
+// The reported bug: leave a conversion with Esc, then press Esc again to clear
+// the notification. The second Esc must clear the note and leave the job
+// running — it used to cancel the job that had just been sent to the
+// background.
+func TestEscAfterLeavingDoesNotCancelTheJob(t *testing.T) {
+	h, env := slowVideoApp(t)
+	h.focus("one.mp4")
+	startVideoJob(t, h, true)
+	h.waitDialog(dlgVideoProgress)
+	h.press("esc") // leave it running
+	if h.a.dialog != nil {
+		t.Fatal("Esc did not leave the window")
+	}
+	if n := h.a.notice; n == nil || !strings.Contains(n.head+" "+n.msg, "background") {
+		t.Fatalf("leaving did not report the job: %+v", h.a.notice)
+	}
+	h.press("esc") // clear the notification
+	if h.a.notice != nil {
+		t.Fatalf("the second Esc did not clear the notification:\n%s", h.view())
+	}
+	if jobs := len(h.a.videoJobs); jobs != 1 {
+		t.Fatalf("video jobs = %d, want 1", jobs)
+	}
+	for _, s := range h.a.tasks.liveTasks() {
+		if s.canceling {
+			t.Fatal("Esc cancelled the job it was supposed to leave running")
+		}
+	}
+	// It still finishes and publishes its file.
+	h.until("converted", func() bool { return fileExists(filepath.Join(env.src, "one.small.mp4")) })
+	h.idle()
+}
+
+// Esc on the plain panels never stops a background task, however many times it
+// is pressed; ^C is the deliberate interrupt that still does.
+func TestEscNeverStopsATaskInThePanels(t *testing.T) {
+	h, env := slowVideoApp(t)
+	h.focus("one.mp4")
+	startVideoJob(t, h, false) // straight to the background
+	for i := 0; i < 5; i++ {
+		h.press("esc")
+	}
+	for _, s := range h.a.tasks.liveTasks() {
+		if s.canceling || !s.active() {
+			t.Fatal("Esc stopped a background task")
+		}
+	}
+	h.until("converted", func() bool { return fileExists(filepath.Join(env.src, "one.small.mp4")) })
+	h.idle()
+
+	// ^C still is the interrupt: it stops the latest task and, with nothing
+	// running, it quits.
+	h.focus("two.mp4")
+	startVideoJob(t, h, false)
+	if h.a.tasks.activeCount() != 1 {
+		t.Fatalf("tasks = %d, want 1", h.a.tasks.activeCount())
+	}
+	h.press("ctrl+c")
+	if s := h.a.tasks.latestActive(); s != nil && !s.canceling {
+		t.Fatal("^C should still cancel the latest task")
+	}
+	h.idle()
+}
+
+// The two promises are two buttons: leaving and cancelling are not one control.
+func TestProgressWindowHasSeparateLeaveAndCancelButtons(t *testing.T) {
+	h, _ := slowVideoApp(t)
+	h.focus("one.mp4")
+	startVideoJob(t, h, true)
+	h.waitDialog(dlgVideoProgress)
+	d := h.a.dialog
+	if len(d.buttons) != 2 {
+		t.Fatalf("buttons = %d, want leave and cancel", len(d.buttons))
+	}
+	if !strings.Contains(d.buttons[0].label, "Leave") || d.buttons[0].danger {
+		t.Fatalf("first button = %q (danger %v), want the neutral Leave", d.buttons[0].label, d.buttons[0].danger)
+	}
+	if !strings.Contains(d.buttons[1].label, "Cancel") || !d.buttons[1].danger || d.buttons[1].key != "c" {
+		t.Fatalf("second button = %q (key %q, danger %v)", d.buttons[1].label, d.buttons[1].key, d.buttons[1].danger)
+	}
+	// Enter presses the highlighted button, which is Leave: the window's
+	// default never stops work.
+	h.press("enter")
+	if h.a.dialog != nil {
+		t.Fatal("Enter on Leave should close the window")
+	}
+	if s := h.a.tasks.latestActive(); s == nil || s.canceling {
+		t.Fatal("Enter on Leave must keep the job running")
+	}
+	h.idle()
+}
+
+// The same for an archive compression.
+func TestCompressionWindowHasSeparateLeaveAndCancelButtons(t *testing.T) {
+	h, env, _ := p4App(t, nil)
+	busyFolder(t, h, env)
+	h.focus("busy")
+	h.press("z")
+	h.waitDialog(dlgCompress)
+	h.chooseFormat("TAR.XZ")
+	h.typeText("buttons", false)
+	h.press("enter")
+	h.startJob(true)
+	h.waitDialog(dlgCompressProgress)
+	d := h.a.dialog
+	if len(d.buttons) != 2 {
+		t.Fatalf("buttons = %d, want leave and cancel", len(d.buttons))
+	}
+	if !strings.Contains(d.buttons[0].label, "Leave") || d.buttons[0].danger ||
+		!strings.Contains(d.buttons[1].label, "Cancel") || !d.buttons[1].danger {
+		t.Fatalf("buttons = %q / %q", d.buttons[0].label, d.buttons[1].label)
+	}
+	h.press("esc")
+	h.untilWithin("archive written", 60*time.Second, func() bool {
+		return fileExists(filepath.Join(env.src, "buttons.tar.xz"))
+	})
 }

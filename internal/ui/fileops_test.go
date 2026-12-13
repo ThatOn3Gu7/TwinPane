@@ -912,8 +912,8 @@ func TestRealCancelDuringLargeCopy(t *testing.T) {
 	h.focus("big")
 	h.press("c")
 	h.waitDialog(dlgConfirm)
-	h.send(key("enter"))                 // starts the copy
-	h.send(tea.KeyMsg{Type: tea.KeyEsc}) // cancel immediately, before it can finish
+	h.send(key("enter"))                   // starts the copy
+	h.send(tea.KeyMsg{Type: tea.KeyCtrlC}) // cancel immediately, before it can finish
 	h.idle()
 	st := h.reported()
 	if strings.HasPrefix(st, "Copied") && fileExists(filepath.Join(env.dst, "big", "f"+string(rune('A'+39)))) {
@@ -939,9 +939,9 @@ func TestDeletePlanningCanBeCancelled(t *testing.T) {
 	path := filepath.Join(env.src, "a.txt")
 	s, _ := h.a.newSession("Checking delete", 0, []string{path})
 	s.isDelete, s.state = true, taskPlanning
-	h.a.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	h.a.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 	if !s.canceling || !h.a.busy() {
-		t.Fatal("Esc should cancel the active delete scan without locking the UI")
+		t.Fatal("^C should cancel the active delete scan without locking the UI")
 	}
 	h.a.Update(deletePlannedMsg{id: s.id, err: context.Canceled})
 	if s.active() || h.a.busy() || !strings.Contains(h.reported(), "nothing was deleted") {
