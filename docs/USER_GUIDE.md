@@ -292,11 +292,10 @@ into noise.
   The actions follow the selected row: a row from an earlier run is read-only,
   so `c`, `x`, `⏎` and `w` explain that instead of acting, and the footer only
   lists what the row can do.
-- `t` or `Esc` closes the view. Quitting is blocked while a task that can
-  still ask you something is active — a copy, move or delete — and `q` opens
-  the view, where you can wait or cancel. A compression or a video conversion
-  needs no screen, so `q` leaves immediately and the job keeps running (see
-  [Long jobs outlive TwinPane](#long-jobs-outlive-twinpane) below).
+- `t` or `Esc` closes the view; `q` closes it too and stays inside TwinPane.
+  From the panels, `q` with work still running never closes over it: it asks
+  what to do with the tasks — leave them, stop them, or stay (see
+  [Leaving with work running](#leaving-with-work-running) below).
 - Operations that need a safety or conflict decision show their prompts one at
   a time. Compressions and video conversions ask where their progress should go
   (watch the window or run in the background), and their window can be left at
@@ -326,13 +325,13 @@ writes its progress to a file while TwinPane is free to do anything else —
 including closing. Leaving the progress window with `Esc` was never the end of
 the work, and neither is quitting.
 
-- **Quitting leaves the job running.** `q` (or closing the terminal) while a
-  compression or a conversion is running exits at once, and the status row says
-  so: *the job keeps running after TwinPane exits; its result is reported on
-  the next start*. The archive is still written. Work that can still *ask* you
-  something — a conflicting copy, a disk that is filling up, a delete
-  confirmation — needs a screen to be asked on, so `q` keeps refusing while one
-  of those runs.
+- **Quitting asks, then leaves the job running.** `q` while a compression or
+  a conversion is running offers *Leave it running*: TwinPane exits, the status
+  row says the job keeps running after TwinPane exits and that its result is
+  reported on the next start, and the archive is still written. Work that can
+  still *ask* you something — a conflicting copy, a disk that is filling up, a
+  delete confirmation — needs a screen to be asked on, so it is never offered
+  as something to leave behind.
 - **The next start picks the job up.** A job still running appears in the task
   list with its live progress and can be watched (`⏎`) or stopped (`c`) like
   one started here. A job that finished while TwinPane was closed is recorded
@@ -349,6 +348,50 @@ the work, and neither is quitting.
   jobs are removed as they are reported and the folder keeps at most the 40
   most recent, so it never grows. Deleting the folder does not stop a job that
   is running — it only costs you its report.
+
+#### Leaving with work running
+
+`q` never closes over a task. While anything is still running it opens one
+question, with the same three answers whatever started the work:
+
+```
+╭─ Quit with 2 tasks still running? ───────────────────────────────╮
+│ 2 tasks still running:                                           │
+│  • Shrinking video — RUNNING · 42%                               │
+│  • Copying — RUNNING                                             │
+│                                                                  │
+│ Leave it running: a job continues in its own process and the     │
+│ next start reports how it ended.                                 │
+│ Stop it and leave: every task stops at its next safe point, and  │
+│ nothing half-written is published.                               │
+│                                                                  │
+│ Esc stays in TwinPane and the work keeps running.                │
+│                                                                  │
+│  Leave it running (l)    Stop it and leave (s)    Stay (Esc)      │
+╰──────────────────────────────────────────────────────────────────╯
+```
+
+- **Leave it running (`l`)** is offered only when every running task *can* be
+  left behind: a compression or a video conversion runs in its own process, so
+  it keeps going after TwinPane exits and the next start reports how it ended.
+  It is never offered for a copy, move or delete, because those can still ask
+  a question and a question needs this screen.
+- **Stop it and leave (`s`)** asks each task to stop at its next safe point and
+  waits for them: a transfer keeps what it already copied, a compression
+  publishes nothing until it is complete, and a job's worker removes its
+  temporary file itself. TwinPane leaves once the last task has stopped, and
+  the cancellation is recorded like any other.
+- **Stay (`Esc`)** does nothing at all and the work keeps running here. This is
+  where the focus starts whenever the work cannot be left behind, so `Enter`
+  never stops anything by accident.
+
+The question appears from every way out — `q` from the panels, and `Ctrl+C`
+from the viewer, properties, search, bulk rename or advanced search — and it
+follows the work: a task that finishes while it is open disappears from it,
+and once nothing runs `Enter` simply does what `q` asked. `Ctrl+C` keeps its
+other job too: while something runs it interrupts the latest task (it never
+exits over work), and it leaves without a question only when nothing is
+running.
 
 #### Notifications
 
@@ -2094,7 +2137,7 @@ disables tips whatever the screen says.
 | `F7` | **new folder** directly (new in v0.8.0) |
 | `?` / `F1` | help (scroll with `↑`/`↓` `PgUp`/`PgDn` `g`/`G`; any other key closes it) |
 | `F9` / `Ctrl+S` | **settings** (same screen as `M` → **Settings…**; see Settings screen) |
-| `q` / `F10` / `Ctrl+C` | quit when idle; with active tasks, `q`/`F10` opens tasks and `Ctrl+C` cancels the latest |
+| `q` / `F10` / `Ctrl+C` | quit when idle; with active tasks, `q`/`F10` asks what to do with them (leave them, stop them, stay) and `Ctrl+C` cancels the latest |
 
 **Changed in v0.10.0:** `n` opens the New file / New folder menu (it created
 a folder directly in v0.8.0–v0.9.0); `F7` still creates a folder directly.
@@ -2277,10 +2320,11 @@ including the end-to-end test scripts, are in
 - The free-space check is an estimate (it doesn't subtract files that would
   be overwritten).
 - Long-running operations run in the background and are tracked in the task
-  view (`t`); panels remain usable. Quitting is blocked while a task that can
-  still ask you something is active (a copy, move or delete); a compression or
-  a video conversion runs in its own process, so it keeps going after TwinPane
-  exits. A slow operation may take time to stop safely after cancellation.
+  view (`t`); panels remain usable. Quitting with work still running asks what
+  to do with it (leave it, stop it, or stay) instead of closing over it; a
+  compression or a video conversion runs in its own process and can be left
+  behind, while a copy, move or delete can only be stopped first. A slow
+  operation may take time to stop safely after cancellation.
 - "Rename without replacing" is atomic on Linux (`renameat2`), macOS
   (`renamex_np`) and Windows (`MoveFileEx`). On other systems it is a check
   followed by a rename, so there is a tiny race window if another program

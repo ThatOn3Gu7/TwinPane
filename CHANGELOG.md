@@ -33,6 +33,15 @@ that can still *ask* you something (a conflicting copy, a disk that is filling
 up, a delete confirmation) keeps the screen, because that question needs a
 screen to be asked on.
 
+Leaving now asks first. `Q` — or `Ctrl+C` where it means leave — with any task
+still running opens one question with three answers: **Leave it running** (the
+job continues in its process and the next start reports how it ended), **Stop
+it and leave** (every task stops at its next safe point and TwinPane waits for
+them) and **Stay**. The question names the running tasks with their state and
+progress, follows them as they finish, and never offers "leave it running" for
+work that cannot outlive the screen. With nothing running, `Q` still leaves at
+once.
+
 ### Changed
 - **Quitting no longer waits for a long job.** `q` while only a compression or
   a conversion is running leaves at once and the status row says the job keeps
@@ -46,6 +55,16 @@ screen to be asked on.
 - **The job window says the promise out loud.** The compression and conversion
   windows now state that the job runs in its own process, so it survives
   quitting TwinPane and reports its result on the next start.
+- **You are never closed over a task.** Every way out goes through the same
+  question: `Q` from the panels and `Ctrl+C` from the viewer, properties,
+  search, bulk rename or advanced search. `Ctrl+C` keeps its other job — while
+  something runs it interrupts the latest task (it never exits over work), and
+  it leaves without a question only when nothing is running.
+- **The question follows the work.** It lists each running task with its state
+  and progress, drops the ones that finish while it is open, and moves its
+  focus with the choices it still has: Enter leaves a job that can be left,
+  stays where it cannot, and quits once nothing runs — so Enter never stops
+  work by accident.
 - **A `Ctrl+C` outside the key loop no longer kills TwinPane.** While an editor
   or the viewer has the terminal, `Ctrl+C` stops that program and TwinPane
   carries on with the terminal restored, instead of dying with the terminal

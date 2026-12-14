@@ -129,7 +129,7 @@ var actions = []Action{
 	{Name: "browse.tasks", Section: SecBrowse, Keys: []string{"t"}, Desc: "tasks & operation history", Label: "t", Hint: "shows the background operations and their history"},
 	{Name: "browse.help", Section: SecBrowse, Keys: []string{"?", "f1"}, Desc: "toggle help", Label: "?", Hint: "shows the key reference you are reading now"},
 	{Name: "browse.settings", Section: SecBrowse, Keys: []string{"f9", "ctrl+s"}, Desc: "settings", Label: "F9 / ^S", Hint: "opens the settings window (theme, sort, editor, keys, log, ...)"},
-	{Name: "browse.quit", Section: SecBrowse, Keys: []string{"q", "f10"}, Desc: "quit", Label: "q", Essential: true, Hint: "leaves TwinPane when nothing is running"},
+	{Name: "browse.quit", Section: SecBrowse, Keys: []string{"q", "f10"}, Desc: "quit", Label: "q", Essential: true, Hint: "asks about running work, then leaves"},
 	{Name: "browse.interrupt", Section: SecBrowse, Keys: []string{"ctrl+c"}, Desc: "cancel the running task / quit", Label: "^C", Essential: true, Hint: "cancels the latest background operation; with none running it quits"},
 	{Name: "browse.properties", Section: SecBrowse, Keys: []string{"P"}, Desc: "properties / permissions", Label: "P", Hint: "shows size, dates, owner and permissions and lets you change them"},
 	{Name: "browse.view", Section: SecBrowse, Keys: []string{"v", "f3"}, Desc: "view file (read-only)", Label: "v/F3", Hint: "shows the file read-only inside TwinPane"},

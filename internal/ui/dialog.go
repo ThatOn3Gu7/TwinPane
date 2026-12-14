@@ -67,6 +67,9 @@ const (
 	dlgFormat  // searchable list of predefined file extensions
 	// phase 13
 	dlgSettings // settings text field / reset confirmation (F9 screen)
+
+	// quitting with work still running (Q / Ctrl+C): leave it, stop it, stay
+	dlgQuit
 )
 
 // dlgCompress is the compression dialog (z). It kept the kind of the

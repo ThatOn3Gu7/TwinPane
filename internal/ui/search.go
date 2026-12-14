@@ -192,9 +192,9 @@ func (a *App) searchKey(msg tea.KeyMsg) tea.Cmd {
 	// keys that work the same in the text field and in the list
 	switch {
 	case a.is("browse.interrupt", msg):
-		a.stopSearch()
-		a.quitting = true
-		return tea.Quit
+		// ^C here means "leave": ask about the work first (quit.go). The
+		// search stays as it is, so "Stay" comes back to it unchanged.
+		return a.requestQuit()
 	case a.is("search.close", msg):
 		a.stopSearch()
 		return nil

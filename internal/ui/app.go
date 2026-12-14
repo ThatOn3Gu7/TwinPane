@@ -173,11 +173,14 @@ type App struct {
 	jobsLaunch       func(dir string, st *jobs.State) (string, error)
 	pollScheduled    bool // a job-state poll tick is pending
 	detachedReleased bool // the worker jobs of this run were handed over at quit
-	comparisonSeq    int
-	folderSizeSeq    int
-	trasher          ops.Trasher
-	edEnv            editor.Env
-	execFn           ExecFunc
+	// quitAfterStop records "stop it and leave": every task was asked to stop
+	// and the program leaves as soon as the last one has (quit.go).
+	quitAfterStop bool
+	comparisonSeq int
+	folderSizeSeq int
+	trasher       ops.Trasher
+	edEnv         editor.Env
+	execFn        ExecFunc
 
 	// phase 3
 	editing        bool      // the external editor owns the terminal
@@ -727,6 +730,17 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	a.syncBadges()
 	a.syncMode()
 	a.logUIChanges()
+	// An open quit question is re-answered against the tasks that are left: a
+	// task that finished meanwhile disappears from it, and an option that
+	// became impossible is no longer offered.
+	a.refreshQuitDialog()
+	if a.quitAfterStop && !a.busy() {
+		// "Stop it and leave": every task has stopped, so the exit the user
+		// asked for can finally happen.
+		a.quitAfterStop = false
+		a.quitting = true
+		cmd = tea.Batch(cmd, tea.Quit)
+	}
 	if a.quitting && !a.detachedReleased {
 		// Quitting does not stop a worker process: the jobs it runs outlive
 		// this interface and the next start reports how they ended.
@@ -1184,22 +1198,9 @@ func (a *App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case k.Activity.Matches(msg):
 		return a, a.openActivityView()
 	case k.Quit.Matches(msg):
-		if s := a.tasks.latestActive(); s != nil {
-			if a.detached[s.id] != nil {
-				// Work in a worker process does not need this interface: quit
-				// and let the next start report the result, instead of making
-				// the user wait for it. The note comes first: notifications
-				// are dropped once quitting is set.
-				a.noteStatus(lvlInfo, capitalize(s.title)+" keeps running after TwinPane exits; its result is reported on the next start")
-				a.quitting = true
-				return a, tea.Quit
-			}
-			a.openTasks()
-			a.noteStatus(lvlWarn, "Background operations are still running; wait or cancel them in the task view before quitting")
-			return a, nil
-		}
-		a.quitting = true
-		return a, tea.Quit
+		// Nothing runs: leave at once. Something runs: ask what to do with it
+		// (quit.go) — a task is never closed over without a word.
+		return a, a.requestQuit()
 	case k.Help.Matches(msg):
 		a.openHelp()
 	case k.Settings.Matches(msg):

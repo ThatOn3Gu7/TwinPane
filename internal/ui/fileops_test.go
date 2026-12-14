@@ -773,11 +773,22 @@ func TestBackgroundTasksKeepUIResponsiveAndCancelSelectedTask(t *testing.T) {
 	if h.a.Active() != 1 || h.a.quitting {
 		t.Fatal("panel switching/navigation should continue while tasks run")
 	}
-	// Quitting is guarded until work has completed or been cancelled.
+	// Quitting is offered, never forced: q asks what to do with the work
+	// instead of abandoning it, and a task that cannot outlive TwinPane is
+	// never offered as something that can be left behind.
 	h.a.Update(key("q"))
-	if !h.a.tasks.showing || h.a.quitting {
-		t.Fatal("q should open the task view instead of abandoning active work")
+	if h.a.quitting || !h.dialogKind(dlgQuit) {
+		t.Fatalf("q should ask about active work instead of abandoning it (dialog %v)", h.a.dialog)
 	}
+	if strings.Contains(h.view(), "Leave it running") {
+		t.Fatal("a copy cannot outlive TwinPane, so it must not be offered as leavable")
+	}
+	// Esc stays, and the task view is still where the work is watched.
+	h.a.Update(key("esc"))
+	if h.a.quitting || h.a.dialog != nil {
+		t.Fatal("Esc on the quit question should stay in TwinPane")
+	}
+	h.a.openTasks()
 	v := h.view()
 	for _, want := range []string{"Tasks & history", "RUNNING", "25%", "/src/big.iso", "/dst", "permission denied"} {
 		if !strings.Contains(v, want) {

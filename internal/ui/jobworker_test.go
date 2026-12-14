@@ -160,8 +160,25 @@ func TestQuittingLeavesADetachedJobRunning(t *testing.T) {
 		t.Fatalf("a background job opened a window: %v", h.a.dialog)
 	}
 	h.press("q")
+	if h.quit {
+		t.Fatal("Q closed over a running job without asking")
+	}
+	if !h.dialogKind(dlgQuit) {
+		t.Fatalf("Q did not ask what to do with the job: %v", h.a.dialog)
+	}
+	// The three answers, and the safe one is the one Enter takes.
+	v := h.view()
+	for _, want := range []string{"Leave it running", "Stop it and leave", "Stay"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("the quit question lacks %q:\n%s", want, v)
+		}
+	}
+	if focus := h.a.dialog.buttons[h.a.dialog.focus].label; !strings.HasPrefix(focus, "Leave it running") {
+		t.Fatalf("Enter should leave the job running, not %q", focus)
+	}
+	h.press("l") // Leave it running
 	if !h.quit {
-		t.Fatal("Q did not quit with a detached job running")
+		t.Fatal("leaving the job running did not quit")
 	}
 	if !w.running() {
 		t.Fatal("quitting cancelled or removed the job")

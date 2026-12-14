@@ -163,8 +163,8 @@ func (a *App) propsKey(msg tea.KeyMsg) tea.Cmd {
 	pv := a.props
 	switch {
 	case a.is("browse.interrupt", msg):
-		a.quitting = true
-		return tea.Quit
+		// ^C here means "leave": ask about the work first (quit.go).
+		return a.requestQuit()
 	case a.is("props.close", msg):
 		a.closeProps()
 		return nil

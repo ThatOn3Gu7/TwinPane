@@ -123,9 +123,9 @@ func (a *App) bulkKey(msg tea.KeyMsg) tea.Cmd {
 	rows := a.bulkRows()
 	switch {
 	case a.is("browse.interrupt", msg):
-		a.bulk = nil
-		a.quitting = true
-		return tea.Quit
+		// ^C here means "leave": ask about the work first (quit.go). The
+		// rename stays open, so "Stay" comes back to it unchanged.
+		return a.requestQuit()
 	case a.is("bulkRename.cancel", msg):
 		a.bulk = nil
 		a.noteStatus(lvlInfo, "bulk rename canceled: nothing was renamed")

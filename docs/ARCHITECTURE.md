@@ -1910,3 +1910,59 @@ the signal now only ever stops the program that has the terminal.
   list, quitting leaving the job running with no bogus record, `c` writing the
   request and the cancellation being reported, adoption of a finished/running/
   lost triple, and the same for a video conversion.
+
+## The quit question (`internal/ui/quit.go`)
+
+Nothing closes over a task. Every path that can end the program goes through
+`App.requestQuit` — `Q`/`F10` from the panels (`k.Quit`), and `Ctrl+C` where it
+means leave (the viewer, properties, search, bulk rename, advanced search,
+each of which used to set `quitting` and return `tea.Quit` directly). With
+`!busy()` it quits at once: there is nothing to warn about. With work running
+it opens `dlgQuit`, a button dialog built like `jobStartDialog`.
+
+**The three answers.** `Leave it running (l)` is offered only when
+`canOutlive(active)` — every active task is in `App.detached`, i.e. runs in a
+worker process. A copy, move or delete can still raise `Conflict`/`LowSpace`,
+which needs this screen, so it is never offered as something that can be left
+behind; there the dialog offers `Stop it and leave (s)` and `Stay (Esc)` only.
+Focus starts on *Leave* when the work can be left, on *Stay* when it cannot
+(so `Enter` never stops work by accident), and on *Quit* once nothing runs any
+more. `Esc` is `onEsc` → `quitStay`, which also clears a pending stop.
+
+**Stopping first.** `quitStopAndLeave` calls `cancelTask` for every active
+task (the worker job's `.cancel` request, an in-process engine's context, a
+prompt's queued decision — `removePrompts` drops it and `hooks`' blocked
+`Conflict`/`LowSpace` reply unblocks on `ctx.Done`), then sets
+`App.quitAfterStop` instead of quitting. `Update`'s tail turns that into the
+exit: `quitAfterStop && !busy()` → `quitting` + `tea.Quit`, so TwinPane waits
+for the last task to reach a safe point rather than abandoning it. A task
+whose cancel is refused (owned by a prompt this dialog cannot see) keeps the
+dialog open and says so, rather than waiting for a stop that was never
+requested. Input stays live while the stop is in progress (the status row says
+*Stopping N tasks before leaving…* and `t` still shows them), and the exit
+waits for every task running by then — a task started during the wait joins
+it instead of being closed over.
+
+**The question follows the work.** `fillQuitDialog` rebuilds title, body and
+buttons from the tasks that are running *now*, and `refreshQuitDialog` runs
+from `Update`'s tail on every message: a task that finished while the dialog
+was open disappears from it, and the button set is recomputed. The focus
+survives only when the button set is unchanged — a label match across a
+changed set could otherwise move focus from *Stay* onto *Stop it and leave*.
+Prompts queue behind the dialog (`showNextTaskPrompt` refuses while one is
+open), so the question is never silently replaced by a task's own question.
+
+**`Ctrl+C` is unchanged.** The panels-level `browse.interrupt` block in
+`update` runs before the overlay key handlers, so while anything runs `^C`
+still cancels the latest task and never exits; it reaches `requestQuit` only
+when idle, which is exactly when there is nothing to ask about. That ordering
+is what makes "the dialog appears only when the program is actually about to
+exit" true for every key.
+
+Tests: `internal/ui/quit_test.go` — staying, stopping-then-leaving (the
+worker's cancellation arriving before the exit), the in-process task that is
+never offered as leavable, `^C` interrupting instead of quitting, the dialog
+following the tasks to "nothing is running any more", and quitting without a
+question when nothing runs; plus the updated `TestBackgroundTasksKeepUIResponsiveAndCancelSelectedTask`
+(`q` asks rather than opening the task view) and `TestQuittingLeavesADetachedJobRunning`
+(the three answers, and `l` leaving the job running).
