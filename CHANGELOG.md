@@ -7,6 +7,100 @@ the tagged version as the release notes, so every release needs an entry here.
 The complete description of every feature is in
 [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
 
+## [Unreleased]
+
+Long jobs no longer hold the screen. A compression (`z`) or a video conversion
+(`V`) now asks whether you want to watch it or let it run in the background,
+and the progress window it opens can be left at any time with `Esc` — the job
+keeps going, says so in a notification and stays in the task list (`t`), where
+`⏎` opens the same window again, bar and summary included. Only `c` stops a
+job, in the window and in the task list. Converting several marked videos is
+now a batch: one job and one output file per video instead of a single joined
+file, so a failure in one cannot take the others down.
+
+`Esc` no longer stops a running task **anywhere**: it closes dialogs and
+progress windows, dismisses notifications and leaves archives, and a task ends
+only when it finishes or when you cancel it on purpose — `c` in the task list,
+`c` in its progress window, or `Ctrl+C`.
+
+Those jobs now outlive TwinPane itself. A compression (`z`) and a video
+conversion (`V`) run in a worker process of their own, so quitting — `q`,
+`Ctrl+C`, a closed terminal or a crash — leaves them running: the archive is
+still written, and the next start reports how it went. Each job keeps one
+small file in the configuration folder (`$TWINPANE_CONFIG_DIR/jobs/`, default
+`~/.config/twinpane/jobs/`), which is how a later start finds it. Only work
+that can still *ask* you something (a conflicting copy, a disk that is filling
+up, a delete confirmation) keeps the screen, because that question needs a
+screen to be asked on.
+
+Leaving now asks first. `Q` — or `Ctrl+C` where it means leave — with any task
+still running opens one question with three answers: **Leave it running** (the
+job continues in its process and the next start reports how it ended), **Stop
+it and leave** (every task stops at its next safe point and TwinPane waits for
+them) and **Stay**. The question names the running tasks with their state and
+progress, follows them as they finish, and never offers "leave it running" for
+work that cannot outlive the screen. With nothing running, `Q` still leaves at
+once.
+
+### Changed
+- **Quitting no longer waits for a long job.** `q` while only a compression or
+  a conversion is running leaves at once and the status row says the job keeps
+  running; a copy, move or delete still refuses to quit, since those can ask a
+  question in the middle of the work.
+- **The next start reports what you left behind.** A job still running is
+  adopted into the task list with a live bar and a working `c`; one that
+  finished while TwinPane was closed is recorded in the history and reported
+  with its result; one whose worker was killed (crash, power cut) is recorded
+  as `INTERRUPTED` instead of staying "running" forever.
+- **The job window says the promise out loud.** The compression and conversion
+  windows now state that the job runs in its own process, so it survives
+  quitting TwinPane and reports its result on the next start.
+- **You are never closed over a task.** Every way out goes through the same
+  question: `Q` from the panels and `Ctrl+C` from the viewer, properties,
+  search, bulk rename or advanced search. `Ctrl+C` keeps its other job — while
+  something runs it interrupts the latest task (it never exits over work), and
+  it leaves without a question only when nothing is running.
+- **The question follows the work.** It lists each running task with its state
+  and progress, drops the ones that finish while it is open, and moves its
+  focus with the choices it still has: Enter leaves a job that can be left,
+  stays where it cannot, and quits once nothing runs — so Enter never stops
+  work by accident.
+- **A `Ctrl+C` outside the key loop no longer kills TwinPane.** While an editor
+  or the viewer has the terminal, `Ctrl+C` stops that program and TwinPane
+  carries on with the terminal restored, instead of dying with the terminal
+  left in raw mode.
+- **A long job asks where its progress should go.** After `z`'s dialog or `V`'s
+  dialog, Enter watches it (as before) and `b` runs it in the background with
+  the progress in the status row. `Esc` cannot lose the work: it takes the
+  watching default, exactly like the prompt a large copy already asks.
+- **The progress window can be left.** `Esc` (or `q`) closes it and the job
+  keeps running; a notification names it and points at the task list (`⏎`
+  re-opens the window, finished or not). The summary of a finished job is still
+  re-openable, so a result cannot be lost by closing the window too early.
+- **`c` cancels, `Esc` leaves.** The old window cancelled on `Esc` and kept the
+  job on screen while it stopped; the two promises are now separate keys, and
+  the window says both. `t` opens the task list from the window.
+- **Several videos are a batch, not a join.** Marking several videos and
+  pressing `V` converts each one on its own: one task, one progress window and
+  one output file per video (`holiday.small.mp4`, `second.small.mp4`, numbered
+  `-2`, `-3` when a name is taken), named after each source. Repackaging still
+  works on one file at a time. A batch cannot be joined any more; the concat
+  demuxer is gone with it.
+- **`Esc` never kills a task.** It used to cancel the latest background task
+  from the panels, so the sequence *leave a progress window with `Esc`, press
+  `Esc` again to clear the notification* silently killed the job that had just
+  been sent to the background. Esc now only closes and dismisses; cancelling is
+  deliberate (`c` in the task view, `c` in the window, `Ctrl+C`), so a task
+  runs to the end otherwise. The notification also stops holding Esc back while
+  something runs, since Esc cannot disturb it any more.
+- **Leave and Cancel are two buttons.** The progress windows of `z` and `V`
+  used to put both promises into one highlighted label; they are now a neutral
+  **Leave it running (Esc)**, which is the highlighted default, and a separate
+  **Cancel (c)**, which is the only control that stops the job.
+- **Compression windows are per job too.** Two archives (or an archive and a
+  conversion) can run at once; each has its own window, its own progress and
+  its own summary, and leaving one does not touch the other.
+
 ## [0.11.0]
 
 Every key TwinPane uses is now listed in `keybinding.json` and can be changed
@@ -621,7 +715,7 @@ First public release.
 - Installer script (`scripts/install.sh`) for Termux, Linux and macOS, using
   curl or wget, with SHA-256 verification and atomic installation.
 - Release packages for Android ARM64 (Termux), Linux ARM64, Linux x86_64,
-  macOS ARM64 and macOS x86_64 (plus an untested Windows x86_64 zip), with a
+  macOS ARM64 and macOS x86_64 (plus a Windows x86_64 zip), with a
   `SHA256SUMS` file, built and published by GitHub Actions from version tags.
 - MIT license, logo and wordmark (`assets/`), contributor guide and release
   documentation.

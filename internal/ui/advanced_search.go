@@ -498,9 +498,9 @@ func (a *App) advancedSearchKey(msg tea.KeyMsg) tea.Cmd {
 	}
 	switch {
 	case a.is("browse.interrupt", msg):
-		a.closeAdvancedSearch()
-		a.quitting = true
-		return tea.Quit
+		// ^C here means "leave": ask about the work first (quit.go). The
+		// search stays open, so "Stay" comes back to it unchanged.
+		return a.requestQuit()
 	case a.is("advanced.close", msg):
 		a.closeAdvancedSearch()
 		return nil

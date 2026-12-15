@@ -242,7 +242,8 @@ func TestValidate(t *testing.T) {
 		{"relative output", Request{Mode: Shrink, Sources: []string{src}, Output: "o.mp4"}, "absolute"},
 		{"not mp4", Request{Mode: Shrink, Sources: []string{src}, Output: filepath.Join(dir, "o.mkv")}, ".mp4"},
 		{"output is the source", Request{Mode: Shrink, Sources: []string{src}, Output: src}, "source"},
-		{"repackage several", Request{Mode: Repackage, Sources: []string{src, src}, Output: filepath.Join(dir, "o.mp4")}, "one file"},
+		{"repackage several", Request{Mode: Repackage, Sources: []string{src, src}, Output: filepath.Join(dir, "o.mp4")}, "one video"},
+		{"shrink several", Request{Mode: Shrink, Sources: []string{src, src}, Output: filepath.Join(dir, "o.mp4")}, "one video"},
 		{"unknown mode", Request{Mode: "spin", Sources: []string{src}, Output: filepath.Join(dir, "o.mp4")}, "unknown mode"},
 	}
 	for _, tc := range cases {

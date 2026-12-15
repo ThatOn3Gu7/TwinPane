@@ -359,8 +359,8 @@ func (a *App) viewerKey(msg tea.KeyMsg) tea.Cmd {
 	}
 	switch {
 	case a.is("browse.interrupt", msg):
-		a.quitting = true
-		return tea.Quit
+		// ^C here means "leave": ask about the work first (quit.go).
+		return a.requestQuit()
 	case a.is("viewer.close", msg):
 		a.closeViewer()
 		return nil

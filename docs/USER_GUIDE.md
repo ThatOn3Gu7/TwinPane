@@ -183,10 +183,12 @@ scrolling as local files.
   into the folder you are browsing — and both are removed as soon as the text
   is in memory. A cancelled, failed or oversized preview leaves nothing
   behind, and it never appears in a panel listing.
-- **Cancellation.** `Esc` while the file is loading stops the transfer
-  immediately (`Esc cancels the transfer` is shown while it runs); rclone is
-  interrupted, its partial output is discarded with the staging folder, and
-  the panel is exactly where it was.
+- **Cancellation.** `Esc` while a remote *preview or listing* is loading stops
+  that load immediately (`Esc cancels the transfer` is shown while it runs);
+  rclone is interrupted, its partial output is discarded with the staging
+  folder, and the panel is exactly where it was. Esc never stops a **task**,
+  though — a copy to or from a cloud remote is cancelled with `c` in the task
+  view or `Ctrl+C`, like any other background work.
 - **Errors are rclone's.** A provider that refuses the read (server-side
   documents such as Google Docs, unsupported operations, an expired login) or
   fails halfway is reported with rclone's own explanation; a read that broke
@@ -290,15 +292,21 @@ into noise.
   The actions follow the selected row: a row from an earlier run is read-only,
   so `c`, `x`, `⏎` and `w` explain that instead of acting, and the footer only
   lists what the row can do.
-- `t` or `Esc` closes the view. Quitting is blocked while tasks are active;
-  `q` opens the view, where you can wait or cancel.
+- `t` or `Esc` closes the view; `q` closes it too and stays inside TwinPane.
+  From the panels, `q` with work still running never closes over it: it asks
+  what to do with the tasks — leave them, stop them, or stay (see
+  [Leaving with work running](#leaving-with-work-running) below).
 - Operations that need a safety or conflict decision show their prompts one at
-  a time. Archive creation keeps its dedicated progress dialog visible through
-  completion or failure.
+  a time. Compressions and video conversions ask where their progress should go
+  (watch the window or run in the background), and their window can be left at
+  any time — `⏎` on the task re-opens it, running or finished.
 
 **Background or watch?** A copy, move or delete that is clearly going to take a
 while asks how it should run: *stay and watch* (the default; `Esc` picks it too)
-or *run in background* (`b`). The question appears when the operation estimates
+or *run in background* (`b`). Compression (`z`) and video conversion (`V`) ask
+the same question for **every** job — one video or one folder can take minutes —
+and their progress window can be left at any time with `Esc`, which keeps the
+job running rather than cancelling it. The question appears when the operation estimates
 at least **256 MiB** of files or **500 entries**; a transfer is estimated with a
 bounded walk that stops after 4000 entries, and a delete reuses the counts its
 safety check already made. Anything smaller — the ordinary copy of a file or
@@ -308,6 +316,82 @@ Sending a task to the background (by answering that question, or by leaving the
 progress window with `Esc`) shows a small notification in the bottom-right corner:
 what is running, how far it is, and `t` to see the rest. See
 [Notifications](#notifications) below.
+
+#### Long jobs outlive TwinPane
+
+A compression (`z`) and a video conversion (`V`) do not run inside TwinPane:
+each starts a small worker process of its own, which keeps the job going and
+writes its progress to a file while TwinPane is free to do anything else —
+including closing. Leaving the progress window with `Esc` was never the end of
+the work, and neither is quitting.
+
+- **Quitting asks, then leaves the job running.** `q` while a compression or
+  a conversion is running offers *Leave it running*: TwinPane exits, the status
+  row says the job keeps running after TwinPane exits and that its result is
+  reported on the next start, and the archive is still written. Work that can
+  still *ask* you something — a conflicting copy, a disk that is filling up, a
+  delete confirmation — needs a screen to be asked on, so it is never offered
+  as something to leave behind.
+- **The next start picks the job up.** A job still running appears in the task
+  list with its live progress and can be watched (`⏎`) or stopped (`c`) like
+  one started here. A job that finished while TwinPane was closed is recorded
+  in the history and reported with its result. One whose worker was killed — a
+  crash, a power cut — is reported as `INTERRUPTED` with an explanation
+  instead of staying "running" for ever.
+- **`c` is still the only key that stops it.** Cancelling writes a request the
+  worker reads at its next safe point, so the archive is never left half
+  written: the temporary file is removed exactly as it would be in the window,
+  and the task is reported as `CANCELED`.
+- **Where the state lives.** Every job keeps one small file in the
+  configuration folder (`$TWINPANE_CONFIG_DIR/jobs/`, default
+  `~/.config/twinpane/jobs/`), which is how a later start finds it. Finished
+  jobs are removed as they are reported and the folder keeps at most the 40
+  most recent, so it never grows. Deleting the folder does not stop a job that
+  is running — it only costs you its report.
+
+#### Leaving with work running
+
+`q` never closes over a task. While anything is still running it opens one
+question, with the same three answers whatever started the work:
+
+```
+╭─ Quit with 2 tasks still running? ───────────────────────────────╮
+│ 2 tasks still running:                                           │
+│  • Shrinking video — RUNNING · 42%                               │
+│  • Copying — RUNNING                                             │
+│                                                                  │
+│ Leave it running: a job continues in its own process and the     │
+│ next start reports how it ended.                                 │
+│ Stop it and leave: every task stops at its next safe point, and  │
+│ nothing half-written is published.                               │
+│                                                                  │
+│ Esc stays in TwinPane and the work keeps running.                │
+│                                                                  │
+│  Leave it running (l)    Stop it and leave (s)    Stay (Esc)      │
+╰──────────────────────────────────────────────────────────────────╯
+```
+
+- **Leave it running (`l`)** is offered only when every running task *can* be
+  left behind: a compression or a video conversion runs in its own process, so
+  it keeps going after TwinPane exits and the next start reports how it ended.
+  It is never offered for a copy, move or delete, because those can still ask
+  a question and a question needs this screen.
+- **Stop it and leave (`s`)** asks each task to stop at its next safe point and
+  waits for them: a transfer keeps what it already copied, a compression
+  publishes nothing until it is complete, and a job's worker removes its
+  temporary file itself. TwinPane leaves once the last task has stopped, and
+  the cancellation is recorded like any other.
+- **Stay (`Esc`)** does nothing at all and the work keeps running here. This is
+  where the focus starts whenever the work cannot be left behind, so `Enter`
+  never stops anything by accident.
+
+The question appears from every way out — `q` from the panels, and `Ctrl+C`
+from the viewer, properties, search, bulk rename or advanced search — and it
+follows the work: a task that finishes while it is open disappears from it,
+and once nothing runs `Enter` simply does what `q` asked. `Ctrl+C` keeps its
+other job too: while something runs it interrupts the latest task (it never
+exits over work), and it leaves without a question only when nothing is
+running.
 
 #### Notifications
 
@@ -888,13 +972,16 @@ directory containing the source item(s), so the new archive is beside them:
   devices are left out and reported. The new file is never added to itself.
 - **Safety and progress:** the output is written to an operation-owned
   temporary file in the destination folder and published only when complete.
-  Cancelling (`Esc`) or an error removes that temporary output; an existing
-  file is replaced only after a confirmation. A modal dialog stays above the
-  file manager and shows the format, destination, current status/file and
-  progress. It uses a percentage only when the total is known; otherwise it
-  shows indeterminate progress. The dialog stays open for the completion or
-  cleanup/error summary. Cancellation remains pending while an uninterruptible
-  codec finishes its current work. 7-Zip is started directly, without a shell (file names are
+  Cancelling (`c`, or `Esc` inside the dialog before the job starts) or an
+  error removes that temporary output; an existing file is replaced only after
+  a confirmation. After `Enter`, TwinPane asks **watch it or run in the
+  background** (`b`); watching opens a progress window that uses a percentage
+  only when the total is known and indeterminate progress otherwise. That
+  window can be **left at any time**: `Esc` closes it and the archive keeps
+  being written (a notification says so, the status row shows the percentage,
+  and `⏎` on the task re-opens the window). `c` cancels, `t` opens the task
+  list. Cancellation remains pending while an uninterruptible codec finishes
+  its current work, and the summary stays available in the task list. 7-Zip is started directly, without a shell (file names are
   passed after `--`, with `-spd` so `*`, `?` and `@` stay literal), and
   cancelling stops its whole process group.
 - ZIP archives and, since v0.9.0, TAR-family archives can be **browsed
@@ -1136,9 +1223,9 @@ overflows. Tap targets cover the whole chip and description.
     get a new subfolder named after the archive.
   - The destination is editable, so you can choose another folder. Missing
     folders are created; `~/` and relative paths work.
-  - Progress, `Esc` to cancel, and the conflict dialog (Skip / Overwrite /
-    Cancel all, "apply to all") and low-space warning are the same as for
-    copying. A summary and a problem report follow.
+  - Progress, `Ctrl+C` (or `c` in the task view) to cancel, and the conflict
+    dialog (Skip / Overwrite / Cancel all, "apply to all") and low-space
+    warning are the same as for copying. A summary and a problem report follow.
 - **Create:** `z` makes a ZIP of the selection (or the item under the
   cursor). The default output is in the current panel's folder. The name field
   starts at `.zip` with the cursor before the dot; the name and full path are
@@ -1257,8 +1344,11 @@ shown in the **other panel**.
   source and destination.
 - Since v0.9.0, copy runs as a background task with live progress (items,
   bytes, percentage, current path and error count). The panels remain usable;
-  press `t` for task details. `Esc` or `Ctrl+C` cancels the latest active task, or use `c` in the
-  task view to cancel the selected one.
+  press `t` for task details. `Ctrl+C` cancels the latest active task, or use
+  `c` in the task view to cancel the selected one. **`Esc` never stops a
+  running task** — it closes what is open and dismisses messages, so it is
+  always safe to press. Ending a task is deliberate: `c` in the task view, `c`
+  in a progress window, or `Ctrl+C`. Otherwise tasks simply run to the end.
 - **Never overwrites silently.** For each existing destination you choose
   **Skip** (the default), **Overwrite** (files) / **Merge** (folders) or
   **Cancel all**. You can tick "apply to all remaining conflicts" (`a`). The
@@ -1463,7 +1553,7 @@ stops the plan rather than silently changing it.
 
 **Context-aware hint bar (bottom line)**
 - Shows only the keys that work on the current screen: browsing, a folder
-  that can't be read, a running operation (`Esc cancel operation`), the help
+  that can't be read, a running operation (`t tasks`), the help
   screen, the search box (text field and result list), bulk rename,
   confirmation dialogs, conflict dialogs, text fields, choosers, reports and
   the editor card. In dialogs the hints are derived from the dialog's own
@@ -1799,24 +1889,38 @@ shrinks it, and the useful operation is a re-encode.
   as a temporary file in the same folder and renamed only after FFmpeg
   succeeded. A cancel, a failure or a full disk leaves no partial file, and an
   existing destination is never replaced without asking.
-- **Several marked files are joined** into one video, in the order the panel
-  lists them (the concat demuxer); repackaging copies one file's streams, so
-  it is offered for a single file only and says why otherwise.
+- **Several marked files are converted separately** — one job and one output
+  file per video, all at once. Each result is named after its own source
+  (`holiday.small.mp4`, `second.small.mp4`, …); when a name is already taken it
+  is numbered (`second.small-2.mp4`) instead of replacing anything. Repackaging
+  copies one file's streams, so it is offered for a single file only and says
+  why otherwise.
 - **Anything that is not a video is refused** with the reason, naming the
   extensions TwinPane recognises, and `V` only appears in the hint bar and the
   action menu where it applies.
-- **The progress window is the compression one**: a percentage from
-  `ffprobe`'s duration when it is available, a moving bar when it is not,
-  `Esc` to cancel, `Enter`/`Esc` to dismiss the summary, and the same entry in
-  the task list. The summary names the source size, the result size and how
-  much smaller it got.
+- **Watch it or leave it running.** After `Enter` starts the job, TwinPane
+  asks where the progress should go: **Enter** opens the progress window (a
+  percentage from `ffprobe`'s duration when it is available, a moving bar when
+  it is not) and **`b`** runs the job in the background, with the progress in
+  the status row. `Esc` takes the watching default, so it can never lose the
+  work.
+- **The progress window can be left.** `Esc` (or `q`) closes it and the
+  conversion keeps running: a notification says so, the status row keeps the
+  percentage, and the task list (`t`) has the job — `⏎` there opens the same
+  window again, with its bar or, once it finished, its summary. **`c` cancels**
+  (the original is untouched, the temporary file is removed); `Esc` never
+  cancels. `t` opens the task list from the window too.
+- **The summary** names the source size, the result size and how much smaller
+  it got, and stays available in the task list after the window is closed.
 - **FFmpeg is an optional program**, used when it is installed (`pkg install
   ffmpeg` in Termux, `apt install ffmpeg` elsewhere) and reported with that
   hint when it is missing. Settings → *Video* can point TwinPane at a specific
   build instead.
 
 Keys in the dialog: `↑`/`↓` mode, `PgUp`/`PgDn` quality, `Ctrl+↑`/`Ctrl+↓`
-size, `Enter` start, `Esc` cancel. The mode, quality and size are remembered
+size, `Enter` start, `Esc` cancel. Then Enter watches the job and `b` runs it
+in the background; in the progress window `Esc` leaves it running, `c` cancels
+and `t` opens the task list. The mode, quality and size are remembered
 in `settings.json`.
 
 ## Packages (`I`)
@@ -2015,7 +2119,7 @@ disables tips whatever the screen says.
 | `B` | **bookmark** the current folder |
 | `b` | **bookmarks**: open (`Enter`/`1`–`9`), rename (`r`), remove (`d`), add (`a`) |
 | `i` | **storage**: total / used / free of the folder's filesystem |
-| `Esc` | cancel a dialog or active operation/scan; close a task view; leave an archive (second `Esc` can dismiss a stopping scan) |
+| `Esc` | close a dialog, dismiss the notification, stop a running load or scan, close a task view, leave an archive or a progress window — **it never stops a background task** (use `c` in the task view or `Ctrl+C`) |
 | `/` | **find**: live filename search box below the active panel's folder |
 | `Ctrl+G` (while `/` is open) | open Advanced Search |
 | `Ctrl+T` (in Advanced Search) | switch between filename and content search |
@@ -2033,7 +2137,7 @@ disables tips whatever the screen says.
 | `F7` | **new folder** directly (new in v0.8.0) |
 | `?` / `F1` | help (scroll with `↑`/`↓` `PgUp`/`PgDn` `g`/`G`; any other key closes it) |
 | `F9` / `Ctrl+S` | **settings** (same screen as `M` → **Settings…**; see Settings screen) |
-| `q` / `F10` / `Ctrl+C` | quit when idle; with active tasks, `q`/`F10` opens tasks and `Ctrl+C` cancels the latest |
+| `q` / `F10` / `Ctrl+C` | quit when idle; with active tasks, `q`/`F10` asks what to do with them (leave them, stop them, stay) and `Ctrl+C` cancels the latest |
 
 **Changed in v0.10.0:** `n` opens the New file / New folder menu (it created
 a folder directly in v0.8.0–v0.9.0); `F7` still creates a folder directly.
@@ -2095,8 +2199,8 @@ applying.
 [--log-days N] [--no-log]`. `TWINPANE_NO_MOUSE=1` works like `--no-mouse`;
 `TWINPANE_LOG`, `TWINPANE_LOG_MODE`, `TWINPANE_LOG_SIZE` and
 `TWINPANE_LOG_DAYS` work like the `--log*` flags, and `TWINPANE_CONFIG_DIR`
-moves `settings.json`, `bookmarks.json`, `history.json`, `keybinding.json`
-and `activity.jsonl`.
+moves `settings.json`, `bookmarks.json`, `history.json`, `keybinding.json`,
+`activity.jsonl` and the `jobs/` folder of running long jobs.
 
 **Search box:** type to filter, `↑`/`↓` `PgUp`/`PgDn` move, `Enter` jumps to the
 item, `F4` edits, `Tab` switches between the text field and the result list.
@@ -2203,8 +2307,8 @@ including the end-to-end test scripts, are in
   to be a rename — so they are deleted permanently, with the typed confirmation
   described above. There is no freedesktop `.Trash-$UID` support, Windows'
   Recycle Bin is not used, and items the *desktop* put in its own trash are
-  not listed. The Windows and macOS code paths are compiled and vetted, but
-  have not been run on those systems.
+  not listed. The Windows build has been run by hand; the macOS code path is
+  compiled and vetted but has not been run on macOS.
 - **Metadata:** permissions and modification times are preserved. Ownership,
   extended attributes, ACLs and hard links are not (hard-linked files become
   separate copies). Sparse files are written in full.
@@ -2216,8 +2320,11 @@ including the end-to-end test scripts, are in
 - The free-space check is an estimate (it doesn't subtract files that would
   be overwritten).
 - Long-running operations run in the background and are tracked in the task
-  view (`t`); panels remain usable. Quitting is blocked while tasks are active,
-  and a slow operation may take time to stop safely after cancellation.
+  view (`t`); panels remain usable. Quitting with work still running asks what
+  to do with it (leave it, stop it, or stay) instead of closing over it; a
+  compression or a video conversion runs in its own process and can be left
+  behind, while a copy, move or delete can only be stopped first. A slow
+  operation may take time to stop safely after cancellation.
 - "Rename without replacing" is atomic on Linux (`renameat2`), macOS
   (`renamex_np`) and Windows (`MoveFileEx`). On other systems it is a check
   followed by a rename, so there is a tiny race window if another program
@@ -2238,8 +2345,8 @@ including the end-to-end test scripts, are in
   the [README](../README.md#installation)). Please report the output of `twinpane --version` with
   any problem.
 - Editor hand-over: the job-control handling (editor suspends itself) is
-  POSIX-only. On Windows the editor simply runs in the same console. The macOS,
-  BSD and Windows paths compile and pass `go vet` but have not been run.
+  POSIX-only. On Windows the editor simply runs in the same console. The macOS
+  and BSD paths compile and pass `go vet` but have not been run.
 - GUI editors must be told to wait (e.g. `EDITOR="code --wait"`). Otherwise
   TwinPane resumes immediately.
 - Touch: see the limits under [v0.4.0](#v040-phase-4-usability-touch-polish)

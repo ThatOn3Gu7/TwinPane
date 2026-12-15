@@ -51,7 +51,7 @@ The real UX problems are responsiveness: synchronous trash operations, the same-
 - **The README duplicates release history.** At 923 lines it embeds notes that also live in `CHANGELOG.md`; the two will drift. Linking to the changelog would be safer.
 - **The UI test harness is fragile.** Fixed 30 ms settle windows and 10 s timeouts make it flaky on slow hardware, and permission-failure tests assume a non-root user. Condition-based waits and `t.Skip` when root would make CI more trustworthy.
 - **No fuzz tests or benchmarks.** JSON parsing (settings, history, bookmarks, trash records), archive parsing and keybinding parsing would all benefit from `go test -fuzz`; there are no performance regression tests for the render/sort/search hot paths.
-- **CI coverage is narrow.** Only Ubuntu amd64 runs; macOS and Windows paths compile but are never executed, and there is no real Termux/Android device run. The tmux/pyte e2e scripts exist but are not in CI.
+- **CI coverage is narrow.** Only Ubuntu amd64 runs; the macOS and Windows paths compile but are never executed in CI, and there is no real Termux/Android device run. The tmux/pyte e2e scripts exist but are not in CI.
 - **No Dependabot, CodeQL or `SECURITY.md`.** GitHub Action SHAs are pinned, which is good, but dependency and vulnerability scanning are manual.
 - **The UI package takes about 5 minutes** and is a single serial target; sharding would shorten feedback.
 

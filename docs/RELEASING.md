@@ -41,7 +41,7 @@ If any step fails, nothing is published.
 | `twinpane-vX.Y.Z-linux-amd64.tar.gz` | Linux x86_64 |
 | `twinpane-vX.Y.Z-darwin-arm64.tar.gz` | macOS Apple silicon |
 | `twinpane-vX.Y.Z-darwin-amd64.tar.gz` | macOS Intel |
-| `twinpane-vX.Y.Z-windows-amd64.zip` | Windows x86_64 (compiled, untested) |
+| `twinpane-vX.Y.Z-windows-amd64.zip` | Windows x86_64 |
 | `SHA256SUMS` | `<sha256>  <file>` for every package |
 
 Each package contains one folder, `twinpane-vX.Y.Z-<os>-<arch>/`, holding

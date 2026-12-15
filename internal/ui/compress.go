@@ -302,25 +302,51 @@ func (a *App) startZip(srcIdx int, req compress.Request) tea.Cmd {
 	if f.Kind == compress.Single {
 		title = "Compressing (" + f.Name + ")"
 	}
-	s, ctx := a.newSession(title, srcIdx, req.Sources)
-	s.to = req.Output
-	a.historyTouch(s)
-	a.compressProgress = &compressProgressState{
-		id: s.id, req: req, format: f, started: s.started,
-		progress: ops.Progress{Phase: "starting"},
+	detail := "Making a " + f.Name + " archive of " + plural(len(req.Sources), "item") + "."
+	if f.Kind == compress.Single {
+		detail = "Compressing " + plural(len(req.Sources), "file") + " as " + f.Name + "."
 	}
-	a.dialog = &dialog{kind: dlgCompressProgress, width: 72}
-	a.updateCompressionDialog()
-	h := a.hooks(ctx, s)
-	go func() {
-		res := compress.Create(ctx, req, h)
-		s.events <- opZipDoneMsg{s.id, res}
-	}()
-	return tea.Batch(a.startCmds(s), a.compressPulse(s.id))
+	return a.jobStartDialog(title, detail, func(a *App, watch bool) tea.Cmd {
+		s, ctx := a.newSession(title, srcIdx, req.Sources)
+		s.to = req.Output
+		a.historyTouch(s)
+		cp := &compressProgressState{
+			id: s.id, req: req, format: f, started: s.started,
+			progress: ops.Progress{Phase: "starting"},
+		}
+		a.compressJobs[s.id] = cp
+		var pulse tea.Cmd
+		if watch {
+			a.compressProgress = cp
+			a.dialog = &dialog{kind: dlgCompressProgress, width: 72}
+			a.updateCompressionDialog()
+			pulse = a.compressPulse(s.id)
+		}
+		// A long job runs in a detached worker, so it survives TwinPane
+		// exiting and reports back on a later start (jobworker.go). Without a
+		// jobs folder (tests, embedders) it runs here, as it always did.
+		// No listener for this session: the worker never posts to its channel
+		// (jobworker.go), so waiting on one would leak a goroutine per job.
+		if a.detachedEnabled() {
+			if !a.startDetached(s, specForCompress(title, req), watch) {
+				return nil
+			}
+			return tea.Batch(pulse, a.pollJobs(nil))
+		}
+		h := a.hooks(ctx, s)
+		go func() {
+			res := compress.Create(ctx, req, h)
+			s.events <- opZipDoneMsg{s.id, res}
+		}()
+		if !watch {
+			a.notifyBackground(s)
+		}
+		return tea.Batch(a.startCmds(s), pulse)
+	})
 }
 
 func (a *App) finishZip(s *opSession, res compress.Result) tea.Cmd {
-	if cp := a.compressProgress; cp != nil && cp.id == s.id {
+	if cp, ok := a.compressJobs[s.id]; ok {
 		cp.finished, cp.finishedAt, cp.result = true, a.now(), res
 		a.updateCompressionDialog()
 	}

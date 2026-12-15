@@ -189,6 +189,14 @@ func (e *opsEnv) launched() [][]string {
 // newOpsApp creates root/src (left panel) and root/dst (right panel).
 func newOpsApp(t *testing.T, tr ops.Trasher, edEnv *editor.Env) (*harness, *opsEnv) {
 	t.Helper()
+	return newOpsAppConfigured(t, tr, edEnv, nil)
+}
+
+// newOpsAppConfigured is newOpsApp with a chance to change the options before
+// the app is built (a test that needs the jobs folder, for instance, must set
+// it before Init adopts the jobs of earlier sessions).
+func newOpsAppConfigured(t *testing.T, tr ops.Trasher, edEnv *editor.Env, cfg func(*Options)) (*harness, *opsEnv) {
+	t.Helper()
 	root := t.TempDir()
 	env := &opsEnv{root: root, src: filepath.Join(root, "src"), dst: filepath.Join(root, "dst"), trash: filepath.Join(root, "Trash")}
 	for _, d := range []string{env.src, env.dst, filepath.Join(env.src, "sub", "deep")} {
@@ -217,7 +225,7 @@ func newOpsApp(t *testing.T, tr ops.Trasher, edEnv *editor.Env) (*harness, *opsE
 	env.tools = map[string]bool{}
 	env.hide = map[string]bool{}
 	env.bmPath = filepath.Join(root, "config", "bookmarks.json")
-	a := New(Options{Version: "test", StartDir: env.src, Trasher: tr, EditorEnv: edEnv,
+	opts := Options{Version: "test", StartDir: env.src, Trasher: tr, EditorEnv: edEnv,
 		Getenv: func(k string) string { return env.env[k] },
 		GOOS:   "linux",
 		LookPath: func(n string) (string, error) {
@@ -255,7 +263,11 @@ func newOpsApp(t *testing.T, tr ops.Trasher, edEnv *editor.Env) (*harness, *opsE
 			}
 			err := env.execErr
 			return func() tea.Msg { return fn(err) }
-		}})
+		}}
+	if cfg != nil {
+		cfg(&opts)
+	}
+	a := New(opts)
 	h := &harness{t: t, a: a, msgs: make(chan tea.Msg, 256)}
 	h.send(tea.WindowSizeMsg{Width: 100, Height: 30})
 	h.exec(a.Init())
@@ -761,11 +773,22 @@ func TestBackgroundTasksKeepUIResponsiveAndCancelSelectedTask(t *testing.T) {
 	if h.a.Active() != 1 || h.a.quitting {
 		t.Fatal("panel switching/navigation should continue while tasks run")
 	}
-	// Quitting is guarded until work has completed or been cancelled.
+	// Quitting is offered, never forced: q asks what to do with the work
+	// instead of abandoning it, and a task that cannot outlive TwinPane is
+	// never offered as something that can be left behind.
 	h.a.Update(key("q"))
-	if !h.a.tasks.showing || h.a.quitting {
-		t.Fatal("q should open the task view instead of abandoning active work")
+	if h.a.quitting || !h.dialogKind(dlgQuit) {
+		t.Fatalf("q should ask about active work instead of abandoning it (dialog %v)", h.a.dialog)
 	}
+	if strings.Contains(h.view(), "Leave it running") {
+		t.Fatal("a copy cannot outlive TwinPane, so it must not be offered as leavable")
+	}
+	// Esc stays, and the task view is still where the work is watched.
+	h.a.Update(key("esc"))
+	if h.a.quitting || h.a.dialog != nil {
+		t.Fatal("Esc on the quit question should stay in TwinPane")
+	}
+	h.a.openTasks()
 	v := h.view()
 	for _, want := range []string{"Tasks & history", "RUNNING", "25%", "/src/big.iso", "/dst", "permission denied"} {
 		if !strings.Contains(v, want) {
@@ -912,8 +935,8 @@ func TestRealCancelDuringLargeCopy(t *testing.T) {
 	h.focus("big")
 	h.press("c")
 	h.waitDialog(dlgConfirm)
-	h.send(key("enter"))                 // starts the copy
-	h.send(tea.KeyMsg{Type: tea.KeyEsc}) // cancel immediately, before it can finish
+	h.send(key("enter"))                   // starts the copy
+	h.send(tea.KeyMsg{Type: tea.KeyCtrlC}) // cancel immediately, before it can finish
 	h.idle()
 	st := h.reported()
 	if strings.HasPrefix(st, "Copied") && fileExists(filepath.Join(env.dst, "big", "f"+string(rune('A'+39)))) {
@@ -939,9 +962,9 @@ func TestDeletePlanningCanBeCancelled(t *testing.T) {
 	path := filepath.Join(env.src, "a.txt")
 	s, _ := h.a.newSession("Checking delete", 0, []string{path})
 	s.isDelete, s.state = true, taskPlanning
-	h.a.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	h.a.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 	if !s.canceling || !h.a.busy() {
-		t.Fatal("Esc should cancel the active delete scan without locking the UI")
+		t.Fatal("^C should cancel the active delete scan without locking the UI")
 	}
 	h.a.Update(deletePlannedMsg{id: s.id, err: context.Canceled})
 	if s.active() || h.a.busy() || !strings.Contains(h.reported(), "nothing was deleted") {
@@ -1037,4 +1060,34 @@ func inTrash(t *testing.T, trashDir, name, want string) bool {
 		}
 	}
 	return false
+}
+
+// startJob answers the "watch it or leave it running?" question a compression
+// or video job asks. watch mirrors the two buttons: Enter watches, b runs in
+// the background.
+func (h *harness) startJob(watch bool) {
+	h.t.Helper()
+	h.waitDialog(dlgJobStart) // the job's start question
+	if watch {
+		h.press("enter")
+	} else {
+		h.press("b")
+	}
+	h.settle()
+}
+
+// untilWithin is until with a caller-chosen deadline: a job that does real
+// work (XZ under -race) needs longer than the default and that is not a bug.
+func (h *harness) untilWithin(what string, d time.Duration, cond func() bool) {
+	h.t.Helper()
+	deadline := time.After(d)
+	for !cond() {
+		select {
+		case m := <-h.msgs:
+			h.handle(m)
+		case <-deadline:
+			st, _ := h.a.Status()
+			h.t.Fatalf("timeout waiting for %s (status %q, busy=%v, dialog=%v)", what, st, h.a.busy(), h.a.dialog != nil)
+		}
+	}
 }

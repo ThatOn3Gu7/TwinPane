@@ -621,9 +621,8 @@ func (a *App) noticeAt(x, y int) bool {
 // noticeEscDismisses reports whether Esc is free to dismiss the notification:
 // only on the plain browsing screen, where Esc has no other meaning. Overlays,
 // the task list, the live progress window and dialogs keep their own Esc
-// behaviour, and so does the panel itself: Esc cancels a running load, cancels
-// a background operation, or leaves an archive, and a corner note must never
-// take those away.
+// behaviour, and so does the panel itself: Esc cancels a running load or leaves
+// an archive, and a corner note must never take those away.
 func (a *App) noticeEscDismisses() bool {
 	if a.dialog != nil || a.quitting || a.editing || a.showHelp || a.showSettings ||
 		a.tasks.showing || a.actView != nil || a.live != nil || a.viewer != nil ||
@@ -634,7 +633,11 @@ func (a *App) noticeEscDismisses() bool {
 	if p := a.ActivePanel(); p != nil && (p.InArchive() || p.Loading()) {
 		return false
 	}
-	return a.tasks.latestActive() == nil
+	// Running tasks do not hold Esc hostage: Esc no longer stops them (it never
+	// does — see handleKey), so dismissing the note is the only thing it can
+	// mean here, and it is what the user reaches for right after leaving a
+	// progress window that reported itself.
+	return true
 }
 
 // tapNotice handles a tap on the notification. The first tap brings it into

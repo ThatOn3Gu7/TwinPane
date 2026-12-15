@@ -600,7 +600,9 @@ func TestCloudCancelTransfer(t *testing.T) { // REAL rclone, slowed down with RC
 		return s != nil && s.prog.DoneBytes > 0
 	})
 	start := time.Now()
-	h.press("esc")
+	// Esc does not stop a task any more (it only closes and dismisses), so the
+	// deliberate interrupt is ^C — or c in the task view.
+	h.press("ctrl+c")
 	h.idle()
 	if d := time.Since(start); d > 10*time.Second {
 		t.Fatalf("cancelling took %v", d)

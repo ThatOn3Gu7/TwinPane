@@ -1186,7 +1186,53 @@ func (a *App) hasRecordedOps() bool {
 
 // taskCountText is used in the ordinary status line without obscuring more
 // useful messages set by the operation result handlers.
+// jobProgressText is the status row's line for a background job: what it is
+// doing and how far it got. It is read while working, so it belongs in the row,
+// not in a notification (see notice.go for the split).
+func (a *App) jobProgressText() string {
+	for _, s := range a.tasks.liveTasks() {
+		cp, isCompress := a.compressJobs[s.id]
+		vp, isVideo := a.videoJobs[s.id]
+		if !isCompress && !isVideo {
+			continue
+		}
+		name := ""
+		percent := ""
+		switch {
+		case isCompress:
+			name = cp.format.Name + " compression"
+			if p, ok := compressionPercent(cp.progress); ok {
+				percent = fmt.Sprintf(" · %.0f%%", p)
+			}
+		case isVideo:
+			name = "video conversion"
+			if p, ok := compressionPercent(vp.progress); ok {
+				percent = fmt.Sprintf(" · %.0f%%", p)
+			}
+		}
+		if cp != nil && cp.cancelPending || vp != nil && vp.cancelPending {
+			percent += " · stopping"
+		}
+		return capitalize(name) + " in the background" + percent + " (t to view)"
+	}
+	return ""
+}
+
+// liveTasks are the tasks of this run that are still running, oldest first.
+func (m *taskManager) liveTasks() []*opSession {
+	var out []*opSession
+	for _, id := range m.order {
+		if s := m.byID[id]; s != nil && s.active() {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 func (a *App) taskCountText() string {
+	if text := a.jobProgressText(); text != "" {
+		return text
+	}
 	if n := a.tasks.activeCount(); n > 0 {
 		return fmt.Sprintf("%s · %d background task(s) active (t to view)", a.tasks.latestActive().title, n)
 	}

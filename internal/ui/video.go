@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/ThatOn3Gu7/TwinPane/internal/fsys"
 	"github.com/ThatOn3Gu7/TwinPane/internal/ops"
+	"github.com/ThatOn3Gu7/TwinPane/internal/panel"
 	"github.com/ThatOn3Gu7/TwinPane/internal/video"
 )
 
@@ -94,8 +96,8 @@ func (a *App) beginVideo() tea.Cmd {
 		st.mode = video.Repackage
 	}
 	if !st.single {
-		// Repackaging copies one file's streams; several files are joined by
-		// re-encoding them into one.
+		// Repackaging copies one file's streams; several files are always
+		// re-encoded, each on its own.
 		st.mode = video.Shrink
 	}
 	// The probe is quick (milliseconds) but still worth doing here: it names
@@ -110,7 +112,7 @@ func (a *App) beginVideo() tea.Cmd {
 		body = append(body, hint("Source: "+videoDescribe(st.info)+" · "+fsys.HumanSize(fileSizeOf(files[0]))))
 	}
 	if !st.single {
-		body = append(body, hint(fmt.Sprintf("%d files are joined into one video, in the order they are listed.", len(files))))
+		body = append(body, hint(fmt.Sprintf("%d videos are converted separately — one output file each, in the folder of each source.", len(files))))
 	}
 	if cap.Probe == "" {
 		body = append(body, hint("ffprobe was not found: progress is shown without a percentage."))
@@ -223,6 +225,15 @@ func (a *App) beginVideo() tea.Cmd {
 			a.dialog.errLine = "repackaging works on one file at a time"
 			return nil
 		}
+		if !st.single {
+			// Several files are one job each (batch): the typed name is the
+			// name of the first result and the rest follow its pattern, so
+			// the user still says what the files are called.
+			a.lastVideoMode = st.mode
+			a.savePrefs(false)
+			a.dialog = nil
+			return a.startVideoBatch(srcIdx, st, out)
+		}
 		req := video.Request{
 			Mode: st.mode, Sources: st.sources, Output: out,
 			Quality: a.videoQuality, Width: a.videoWidth,
@@ -273,7 +284,7 @@ func describeVideoTitle(st *videoState) string {
 	if st.single {
 		return "— " + filepath.Base(st.sources[0])
 	}
-	return fmt.Sprintf("%d files", len(st.sources))
+	return fmt.Sprintf("%d videos, one file each", len(st.sources))
 }
 
 // probeVideo asks ffprobe about one file, without blocking for long.
@@ -340,8 +351,91 @@ func (a *App) videoOverwriteDialog(srcIdx int, req video.Request, size int64) {
 	a.dialog = d
 }
 
-// startVideo runs the job in the background and shows its progress window.
+// videoRequestFor builds the request for one source of a batch.
+func (a *App) videoRequestFor(st *videoState, source, out string) video.Request {
+	return video.Request{
+		Mode: st.mode, Sources: []string{source}, Output: out,
+		Quality: a.videoQuality, Width: a.videoWidth,
+		Tool: st.cap.Tool, Probe: st.cap.Probe, Version: st.cap.Version,
+	}
+}
+
+// videoBatchName is the result name of one batch item. The first keeps the
+// name typed in the dialog; the others are named after their own source with
+// the same suffix ("two.small.mp4"), and numbered only when that name is taken
+// ("two.small-2.mp4"), like the copy engine numbers its duplicates. An existing
+// file and one of the sources are never reused.
+func videoBatchName(source, first string, index int, mode video.Mode, taken map[string]bool, sources []string) string {
+	if index == 0 {
+		taken[first] = true
+		return first
+	}
+	dir := filepath.Dir(first)
+	suffix := strings.TrimPrefix(video.SuggestName(source, mode),
+		strings.TrimSuffix(filepath.Base(source), filepath.Ext(source)))
+	stem := strings.TrimSuffix(filepath.Base(source), filepath.Ext(source))
+	for n := 1; ; n++ {
+		name := stem + suffix
+		if n > 1 {
+			name = stem + "-" + strconv.Itoa(n) + suffix
+		}
+		full := filepath.Join(dir, name)
+		if taken[full] || containsPath(sources, full) {
+			continue
+		}
+		if _, err := os.Lstat(full); err == nil {
+			continue // an existing file is never replaced
+		}
+		taken[full] = true
+		return full
+	}
+}
+
+func containsPath(paths []string, name string) bool {
+	for _, p := range paths {
+		if filepath.Clean(p) == filepath.Clean(name) {
+			return true
+		}
+	}
+	return false
+}
+
+// startVideoBatch converts several marked videos, one job each, at once: each
+// has its own task, output and window, so one failure cannot take the others
+// down and the user can watch one and leave the rest running.
+func (a *App) startVideoBatch(srcIdx int, st *videoState, first string) tea.Cmd {
+	taken := map[string]bool{}
+	reqs := make([]video.Request, 0, len(st.sources))
+	for i, src := range st.sources {
+		reqs = append(reqs, a.videoRequestFor(st, src, videoBatchName(src, first, i, st.mode, taken, st.sources)))
+	}
+	return a.jobStartDialog(fmt.Sprintf("Converting %d videos", len(reqs)),
+		fmt.Sprintf("%d videos are converted separately, one output file each.", len(reqs)),
+		func(a *App, watch bool) tea.Cmd {
+			var cmds []tea.Cmd
+			for _, req := range reqs {
+				cmds = append(cmds, a.launchVideo(srcIdx, req, st.cap.Version, watch))
+			}
+			return tea.Batch(cmds...)
+		})
+}
+
+// startVideo runs one job and asks where its progress should be shown.
 func (a *App) startVideo(srcIdx int, req video.Request, version string) tea.Cmd {
+	title := "Shrinking video"
+	if req.Mode == video.Repackage {
+		title = "Repackaging video"
+	}
+	detail := "Converting " + filepath.Base(req.Sources[0]) + " to " + filepath.Base(req.Output) + "."
+	return a.jobStartDialog(title, detail, func(a *App, watch bool) tea.Cmd {
+		return a.launchVideo(srcIdx, req, version, watch)
+	})
+}
+
+// launchVideo starts the FFmpeg job and, when the user chose to watch it,
+// opens its progress window. The window can be left at any time; the job then
+// keeps running in the task list (jobprogress.go).
+func (a *App) launchVideo(srcIdx int, req video.Request, version string, watch bool) tea.Cmd {
 	req.Sources = append([]string(nil), req.Sources...)
 	title := "Shrinking video"
 	if req.Mode == video.Repackage {
@@ -350,25 +444,47 @@ func (a *App) startVideo(srcIdx int, req video.Request, version string) tea.Cmd 
 	s, ctx := a.newSession(title, srcIdx, req.Sources)
 	s.to = req.Output
 	a.historyTouch(s)
-	a.videoProgress = &videoProgressState{
+	vp := &videoProgressState{
 		id: s.id, req: req, version: version, started: s.started,
 		progress: ops.Progress{Phase: "starting"},
 	}
-	a.dialog = &dialog{kind: dlgVideoProgress, width: 72}
-	a.updateVideoDialog()
+	a.videoJobs[s.id] = vp
+	var pulse tea.Cmd
+	if watch {
+		a.videoProgress = vp
+		a.dialog = &dialog{kind: dlgVideoProgress, width: 72}
+		a.updateVideoDialog()
+		pulse = a.videoPulse(s.id)
+	}
+	// A conversion runs in a detached worker: quitting TwinPane does not stop
+	// it, and the next start reports how it ended (jobworker.go).
+	// No listener for this session: the worker never posts to its channel
+	// (jobworker.go), so waiting on one would leak a goroutine per job.
+	if a.detachedEnabled() {
+		if !a.startDetached(s, specForVideo(title, req), watch) {
+			return nil
+		}
+		return tea.Batch(pulse, a.pollJobs(nil))
+	}
 	h := a.hooks(ctx, s)
 	go func() {
 		res := video.Run(ctx, req, h)
 		s.events <- opVideoDoneMsg{s.id, res}
 	}()
-	return tea.Batch(a.startCmds(s), a.videoPulse(s.id))
+	if !watch {
+		a.notifyBackground(s)
+	}
+	return tea.Batch(a.startCmds(s), pulse)
 }
 
-// finishVideo updates the progress window, the task list and the notification.
+// finishVideo updates the window (if it is open), the task list and the
+// notification.
 func (a *App) finishVideo(s *opSession, res video.Result) tea.Cmd {
-	if vp := a.videoProgress; vp != nil && vp.id == s.id {
+	if vp, ok := a.videoJobs[s.id]; ok {
 		vp.finished, vp.finishedAt, vp.result = true, a.now(), res
-		a.updateVideoDialog()
+		if vp.id == s.id {
+			a.updateVideoDialog()
+		}
 	}
 	focus := ""
 	var cmd tea.Cmd
@@ -422,4 +538,26 @@ func (a *App) handleVideoDone(msg opVideoDoneMsg) tea.Cmd {
 		return nil
 	}
 	return a.finishVideo(s, msg.res)
+}
+
+// allVideos reports whether every target is a video file, which is what the
+// batch conversion needs.
+func allVideos(targets []fsys.Entry) bool {
+	if len(targets) == 0 {
+		return false
+	}
+	for _, t := range targets {
+		if t.IsDir || !t.Mode.IsRegular() || !video.HasVideoExt(t.Name) {
+			return false
+		}
+	}
+	return true
+}
+
+// selectedAllVideos is the same question for the panel's marked set.
+func (a *App) selectedAllVideos(p *panel.Panel) bool {
+	if p.SelectionCount() == 0 {
+		return false
+	}
+	return allVideos(p.Selection())
 }

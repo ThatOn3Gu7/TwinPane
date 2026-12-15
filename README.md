@@ -294,8 +294,8 @@ Not included: themes of your own (eleven presets ship instead — `default`,
 - **Video conversion with FFmpeg** (`V`): shrink a video (H.264/AAC at one
   of three qualities, optionally capped at 1080/720/480) or repackage it
   into an MP4 with its index first, without touching the picture. The
-  original is never changed, the result is published only on success, and
-  marked files are joined in panel order.
+  original is never changed and the result is published only on success;
+  marked videos are converted as a batch, one file each.
 - **A trash TwinPane keeps itself** (`T`): `d` moves items to TwinPane's own
   trash on every platform, including Termux and Windows; `T` shows what was
   deleted with its origin, age and size, restores it (never overwriting),
@@ -307,6 +307,10 @@ Not included: themes of your own (eleven presets ship instead — `default`,
   hint above each one; it can be edited by hand, and problems are reported
   without refusing the file. Settings → *Keys* shows its state and reloads
   it without a restart.
+- **Compressions and video conversions never hold the screen**: after the
+  dialog, Enter watches the progress window and `b` runs the job in the
+  background. The window itself can be left at any time (`Esc`) and re-opened
+  from the task list (`⏎`), running or finished; only `c` stops a job.
 - **Long paths walk instead of being cut**, and eleven theme presets ship,
   three of them built for light terminals.
 
@@ -428,7 +432,7 @@ Not included: themes of your own (eleven presets ship instead — `default`,
 | Linux ARM64 | `twinpane-v<version>-linux-arm64.tar.gz` | yes | For regular Linux on ARM (Raspberry Pi OS, Ubuntu…), **not Termux**. Started on an ARM64 runner before each release |
 | macOS Apple silicon | `twinpane-v<version>-darwin-arm64.tar.gz` | yes | Started on a macOS runner before each release; the interface is not tested on macOS |
 | macOS Intel | `twinpane-v<version>-darwin-amd64.tar.gz` | yes | Started on a macOS runner before each release; the interface is not tested on macOS |
-| Windows x86_64 | `twinpane-v<version>-windows-amd64.zip` | no | Compiled only, untested |
+| Windows x86_64 | `twinpane-v<version>-windows-amd64.zip` | no | Run by hand in Windows Terminal |
 
 **Termux needs the android-arm64 build.** The Linux build is compiled for a
 regular Linux system. On Android, Go's Linux runtime can make system calls
@@ -551,10 +555,10 @@ quarantine flag; remove it with
 `xattr -d com.apple.quarantine ~/.local/bin/twinpane`. Files downloaded with
 `curl` don't get that flag.
 
-**Windows (untested):** extract `twinpane-v0.11.0-windows-amd64.zip` and run
-`twinpane.exe` in Windows Terminal. It is compiled for completeness but has
-never been run. Deletes are reversible there too: the trash is TwinPane's own
-(`%LOCALAPPDATA%\TwinPane\trash`), not the Recycle Bin.
+**Windows:** extract `twinpane-v0.11.0-windows-amd64.zip` and run
+`twinpane.exe` in Windows Terminal. Deletes are reversible there too: the
+trash is TwinPane's own (`%LOCALAPPDATA%\TwinPane\trash`), not the Recycle
+Bin.
 
 ### Install with Go
 

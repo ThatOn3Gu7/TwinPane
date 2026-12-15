@@ -240,18 +240,6 @@ func Run(ctx context.Context, req Request, hooks ops.Hooks) Result {
 		}
 	}()
 
-	// Several sources are joined into one file (concat demuxer) for Shrink;
-	// Repackage takes exactly one.
-	if len(req.Sources) > 1 {
-		joined, cleanup, err := concatList(req.Sources, outDir)
-		if err != nil {
-			res.Fatal = err
-			return res
-		}
-		defer cleanup()
-		req.Sources = []string{joined}
-	}
-
 	rep := &reporter{hooks: hooks, total: total}
 	rep.report("scanning", 0, "")
 	p := ops.Progress{Phase: "compressing", TotalBytes: total, ByteOnly: true, TotalItems: len(res.Files)}
@@ -289,6 +277,11 @@ func validate(req Request) error {
 	if len(req.Sources) == 0 {
 		return errors.New("no video selected")
 	}
+	if len(req.Sources) > 1 {
+		// Several videos are converted as a batch by the caller: one job each,
+		// so one failure cannot lose the others.
+		return fmt.Errorf("one video per job (%d given)", len(req.Sources))
+	}
 	if !filepath.IsAbs(req.Output) {
 		return fmt.Errorf("%q is not an absolute path", req.Output)
 	}
@@ -309,9 +302,6 @@ func validate(req Request) error {
 		if filepath.Clean(s) == clean {
 			return errors.New("the output cannot be one of the source files")
 		}
-	}
-	if req.Mode == Repackage && len(req.Sources) != 1 {
-		return fmt.Errorf("repackaging takes one file at a time (%d given)", len(req.Sources))
 	}
 	return nil
 }
@@ -347,37 +337,6 @@ func unwrapPath(err error) error {
 		return pe.Err
 	}
 	return err
-}
-
-// concatList writes a concat demuxer list for several sources and returns its
-// path plus a cleanup function. FFmpeg's concat demuxer needs the paths in a
-// file, with single quotes escaped.
-func concatList(sources []string, dir string) (string, func(), error) {
-	f, err := os.CreateTemp(dir, ops.TempPrefix+"concat-*.txt")
-	if err != nil {
-		return "", nil, fmt.Errorf("cannot write in %s: %w", dir, unwrapPath(err))
-	}
-	name := f.Name()
-	w := bufio.NewWriter(f)
-	for _, s := range sources {
-		abs, err := filepath.Abs(s)
-		if err != nil {
-			f.Close()
-			os.Remove(name)
-			return "", nil, err
-		}
-		fmt.Fprintf(w, "file '%s'\n", strings.ReplaceAll(abs, "'", `'\''`))
-	}
-	if err := w.Flush(); err != nil {
-		f.Close()
-		os.Remove(name)
-		return "", nil, err
-	}
-	if err := f.Close(); err != nil {
-		os.Remove(name)
-		return "", nil, err
-	}
-	return name, func() { os.Remove(name) }, nil
 }
 
 // reporter throttles progress reports the way the archive codec does.

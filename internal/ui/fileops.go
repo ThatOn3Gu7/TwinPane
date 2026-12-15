@@ -12,6 +12,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/ThatOn3Gu7/TwinPane/internal/fsys"
+	"github.com/ThatOn3Gu7/TwinPane/internal/jobs"
 	"github.com/ThatOn3Gu7/TwinPane/internal/ops"
 )
 
@@ -115,6 +116,13 @@ type opSession struct {
 	after func(*App)
 
 	hist opHistory // persistent history record (history.go)
+
+	// detachedKind is the job type of a task that runs in a worker process
+	// (jobworker.go); "" for work that runs in this process.
+	detachedKind jobs.Kind
+	// adopted marks a task taken over from an earlier session: the worker
+	// holds the job, not this process.
+	adopted bool
 }
 
 func (s *opSession) active() bool {
@@ -159,6 +167,9 @@ func (a *App) newSession(title string, srcPanel int, targets []string) (*opSessi
 		}
 	}
 	a.tasks.add(s)
+	// Long jobs register their state by task id (jobprogress.go); a Session
+	// that is merely a transfer never appears in these maps.
+	a.ensureJobMaps()
 	a.historyBegin(s)
 	a.logTaskStart(s)
 	return s, ctx
@@ -335,6 +346,15 @@ func (a *App) cancelTask(id int) bool {
 	if s.cancel != nil {
 		s.cancel()
 	}
+	if a.detached[id] != nil {
+		// The work belongs to a worker process: stopping it is a request to
+		// that worker, and its outcome arrives like any other result.
+		if !a.cancelDetached(s) {
+			s.canceling, s.state = false, taskRunning
+			a.markJobCanceling(id, false)
+		}
+		return true
+	}
 	switch s.waitingFor {
 	case "delete confirmation":
 		a.finishTask(s, taskCanceled, "Delete cancelled — nothing was deleted")
@@ -345,6 +365,14 @@ func (a *App) cancelTask(id int) bool {
 		a.finishTask(s, taskCanceled, summary)
 		a.noteResult(lvlWarn, summary, capitalize(s.kind.String())+" cancelled", "nothing was transferred")
 	default:
+		if _, ok := a.jobForTask(id); ok {
+			// A long job: its window says it is stopping, and saying so twice
+			// (row and window) would be two messages for one event.
+			a.markJobCanceling(id, true)
+			a.updateCompressionDialog()
+			a.updateVideoDialog()
+			return true
+		}
 		a.setStatusRow("Stopping "+s.title+" safely…", lvlWarn)
 	}
 	return true
@@ -361,11 +389,13 @@ func (a *App) handleOpMsg(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		s.prog = m.p
-		if cp := a.compressProgress; cp != nil && cp.id == m.id && !cp.finished {
+		// Every job keeps its own progress, whether or not its window is
+		// open, so leaving and re-opening a window never loses the bar.
+		if cp, ok := a.compressJobs[m.id]; ok && !cp.finished {
 			cp.progress = m.p
 			a.updateCompressionDialog()
 		}
-		if vp := a.videoProgress; vp != nil && vp.id == m.id && !vp.finished {
+		if vp, ok := a.videoJobs[m.id]; ok && !vp.finished {
 			vp.progress = m.p
 			a.updateVideoDialog()
 		}

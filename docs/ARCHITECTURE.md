@@ -642,6 +642,23 @@ Four new packages with no UI dependency. The TUI code lives in four
   the last one used; the level is remembered per format for the session.
   Changing the format regenerates an automatic path or swaps the extension of
   an edited one.
+- Long jobs (`ui/jobprogress.go`): after the dialog, `jobStartDialog` asks
+  *watch it* (Enter, and Esc as the safe default) or *run in the background*
+  (`b`). The job's state (`compressProgressState`, `videoProgressState`) is kept
+  in `App.compressJobs[id]` / `App.videoJobs[id]`, keyed by task id, and
+  `App.compressProgress` / `App.videoProgress` are only *the window that is
+  open* — so `Esc` in the window (`leaveJobWindow`) hides it while the job keeps
+  running, `⏎` in the task list (`showJob`) opens it again, and several jobs can
+  run side by side with their own bar and summary. `c` is the only key that
+  stops work; `cancelTask` marks the job canceling so the window can say it is
+  waiting for a safe stop. The window's buttons are two real buttons for the
+  same reason: the neutral *Leave it running (Esc)* is the highlighted default
+  and never stops anything, and *Cancel (c)* is the only one that does.
+- Esc is never a task kill: `handleKey`'s `browse.cancel` arm only cancels a
+  running *panel load* (or leaves an archive). Stopping a task from the panels
+  is `browse.interrupt` (`^C`) alone, or `c` in the task view / a progress
+  window. `noticeEscDismisses` follows: a running task no longer makes the
+  notification keep Esc for itself, because Esc cannot disturb the task.
 
 ### Video conversion (`internal/video`, `ui/video.go`)
 - `video.go`: the data and the detection. `Mode` is `shrink` (re-encode
@@ -661,16 +678,21 @@ Four new packages with no UI dependency. The TUI code lives in four
   pipe:1 -stats_period 0.3 -y -i SRC … -movflags +faststart OUT`. Progress is
   `out_time_ms` against the probed duration, re-expressed as
   `ops.Progress{Phase: "compressing", ByteOnly: true}`, the shape the existing
-  progress dialog already renders. Several sources are joined through the
-  concat demuxer (a temporary list with single quotes escaped). Only a
-  successful exit publishes the file (`ops.PlaceFile`, honouring `Overwrite`);
+  progress dialog already renders. A job has exactly one source: several
+  marked videos are converted as a batch, one job each (the UI expands the
+  selection, numbering output names that would collide), which is why one
+  failure cannot take the others down. Only a successful exit publishes the file (`ops.PlaceFile`, honouring `Overwrite`);
   cancel kills the group and every path removes the temporary file. Stdout is
   drained with the same two-second grace the 7-Zip backend uses, so a helper
   holding the pipe cannot hang the job.
 - UI: `ui/video.go` is the dialog (`dlgVideo`, three `selector` rows — mode,
   quality, size — and a file-name field), `ui/video_progress.go` the progress
   window and completion summary (`dlgVideoProgress`), sharing the bar, the
-  cancel rules and the pulse with `compress_progress.go`. `V`
+  leave/cancel rules and the pulse with `compress_progress.go`. After the
+  dialog, `jobStartDialog` (`ui/jobprogress.go`) asks whether to watch the job
+  or run it in the background; the window is a view of state that belongs to
+  the task (`App.videoJobs[id]`), not to the window, so `Esc` can leave it
+  running and `⏎` in the task list can open it again. `V`
   (`browse.video`) is advertised only for video files, in the hint bar and the
   action menu. The defaults live in `settings.VideoPrefs`
   (`video.tool/mode/quality/width`), and Settings → *Video* shows the detected
@@ -1764,3 +1786,183 @@ The search follows the same rule: `search.IndexOptions.Skip` and
 `search.ContentOptions.Skip` prune the folders in the walker, and the indexer
 filters external-tool output (`fd`, `find`) through the same `SkipPath`, so a
 trashed file is never offered as a search result that leads back to the store.
+
+## Long jobs in a worker process (`internal/jobs`)
+
+A compression (`z`) and a video conversion (`V`) are the two operations that
+can run for many minutes and never need to ask anything: both take their
+answers up front (sources, destination, quality) and report failures as
+results. That makes them detachable — and only them. A copy, move or delete
+can still raise `ops.Hooks.Conflict` or `LowSpace` in the middle of the work,
+and a question needs a screen, so those stay goroutines of the interface and
+`Q` still refuses while one runs.
+
+### The worker
+
+`jobs.Launch(dir, spec)` writes the job's state file and starts a second
+TwinPane process with `--run-job STATE` (`jobs.RunState`). The child is
+started through `proc.Start` — the same seccomp-safe path every other child
+takes (`TestNoSeccompUnsafeProcessCalls` forbids `os/exec` outright) — with:
+
+- its own session (`Setsid` on Unix; a new process group and no console on
+  Windows), so a `Ctrl+C`, a hangup or the interface exiting cannot reach it;
+- `stdin`/`stdout`/`stderr` on `/dev/null`, so it can never write into the
+  screen the interface owns;
+- an environment without `TERM`/`TMUX`/… , so nothing in the engine believes
+  there is a terminal to talk to;
+- its own working directory (the jobs folder), since every path in a `Spec`
+  is absolute.
+
+The interface reaps the child in a goroutine and forgets it: the worker's
+lifetime is its own. `RunState` runs `video.Run` or `compress.Create` with
+`ops.Hooks{Progress: …}` only — no `Conflict`, no `LowSpace` — which is why a
+detached job uses the safe defaults the interface would use when it cannot ask
+either: an existing destination is skipped, a low disk aborts.
+
+### The state file
+
+One JSON file per job, `<config>/jobs/job-<UTC stamp>.json`
+(`bookmarks.ConfigDir`), versioned (`formatVersion`) so a newer TwinPane's
+file is never overwritten by an older one (`Prune` and `Load` keep files whose
+version is ahead). It holds the `Spec` (what to run), `PID`, `Started`/
+`Updated`, the live `ops.Progress`, and — once the job ends — the `Outcome`
+(status, summary, output, counts, per-item errors, cleanup failure, `Finished`).
+
+`Save` writes a temporary file in the same folder, `Sync`s it and renames it
+over the old one, so a reader never sees a half-written file; `saveMu`
+serialises writers inside one process. The worker rewrites it at most every
+`ProgressInterval` (250 ms), which keeps a fast engine from turning progress
+into a disk-bound job.
+
+### Stopping a job
+
+`jobs.Cancel(statePath)` writes `<state>.cancel`. That is a file rather than a
+signal on purpose: it works on every platform, does not depend on the remembered
+PID still being right (PIDs are recycled), and asks for the job's *safe* point
+instead of killing it. The worker polls it every 250 ms — and once before it
+even starts, so a request made between launch and first tick is not lost. The
+request is spent with the job: `finish` and `Remove` delete it, so a leftover
+cannot strike a later job. The engine then does what it does for any
+cancellation: the temporary file is removed, nothing is published, and the
+`Outcome` says `canceled`.
+
+### The interface side (`internal/ui/jobworker.go`)
+
+- **Starting.** `startDetached` mirrors the old path — `newSession`,
+  `historyBegin`, the `compressJobs`/`videoJobs` entry the window draws from —
+  and then hands the work over instead of starting a goroutine. A session for
+  a worker job deliberately gets **no** `s.listen()`: nothing ever posts to its
+  channel, so waiting on one would leak a goroutine per job.
+- **Following.** `pollJobs` schedules one `jobPollMsg` every 200 ms while any
+  followed task is active (`pollScheduled` keeps a single tick pending; an
+  idle interface schedules none). `handleJobPoll` loads each state file and
+  `applyDetachedProgress` copies it into the task and the job state the window
+  draws — the same fields `opProgressMsg` filled for an in-process job, so a
+  detached job's bar, window and task row are indistinguishable from a local
+  one.
+- **Finishing.** A state with an `Outcome` goes through `finishZip` /
+  `finishVideo` after `compressResultOf` / `videoResultOf` rebuild the engine's
+  result type from it — the same code an in-process job takes, so the summary,
+  the notification, the task state and the history record are produced by one
+  path rather than two.
+- **Adopting** (`Init` → `adoptJobs`, before the first frame): finished →
+  `history.Add` with the outcome's real status plus a notification, and the
+  file is removed; running → a normal task of this run with the worker's
+  progress, a live bar and a working cancel (`newSession`'s context is
+  cancelled immediately — the job belongs to the worker, not to this process);
+  stale (`Updated` older than `StaleAfter`, 3 min) → recorded as
+  `history.StatusInterrupted` with an explanation and removed. Then
+  `jobs.Prune` keeps the newest `MaxKeep` finished files. `history.load()`
+  would mark any `running` record `Interrupted` on the next start, which is
+  exactly why a handed-over job's record is *dropped* rather than left running
+  (see below) and why adoption writes an explicit final status.
+- **Cancelling.** `cancelTask` routes a worker job to `cancelDetached`, which
+  writes the request and marks the task `STOPPING` until the outcome arrives;
+  the task list, the window and `^C` all reach it through the same call.
+- **Quitting.** `Update`'s tail runs for every message — including the `Q`
+  handler, which returns to `update` first — so `releaseDetachedJobs` runs
+  exactly once: each running worker job's history record is `Drop`ped (the
+  *next* start records the real outcome; a record left `running` would only be
+  re-marked `interrupted`) and the activity log says what was left behind.
+  `Q` itself quits while the active task is a worker job, with a status note
+  issued *before* `quitting` is set, because `notify` drops messages once it
+  is.
+
+Two smaller pieces belong to the same story: `history.Store.Drop` (remove a
+record this run must not own) and `history.Update.Started` (an adopted job
+began before this run, so its record's start time is corrected). And in
+`cmd/twinpane/main.go`, `signal.Notify(os.Interrupt)` keeps a `Ctrl+C` that
+arrives while an editor or the viewer holds the terminal from killing the
+interface behind Bubble Tea's back — the terminal would be left in raw mode;
+the signal now only ever stops the program that has the terminal.
+
+### Tests
+
+- `internal/jobs`: state round-trip, `LoadDir` newest-first with damaged files
+  apart, cancel file lifecycle, `Live`/stale, `Spec.Valid`, `Prune` (running
+  and newer-version files survive), `RunState` end-to-end with the real TAR
+  engine, `RunState` cancelling against a stubbed engine (so the test measures
+  the contract, not gzip's speed), and `Launch` against a stand-in worker
+  script — `executable` is a variable for exactly that.
+- `internal/ui/jobworker_test.go`: the interface's half, with
+  `App.jobsLaunch` swapped for a stand-in that writes the state file and lets
+  the test play the worker: a finished result reaching window/history/task
+  list, quitting leaving the job running with no bogus record, `c` writing the
+  request and the cancellation being reported, adoption of a finished/running/
+  lost triple, and the same for a video conversion.
+
+## The quit question (`internal/ui/quit.go`)
+
+Nothing closes over a task. Every path that can end the program goes through
+`App.requestQuit` — `Q`/`F10` from the panels (`k.Quit`), and `Ctrl+C` where it
+means leave (the viewer, properties, search, bulk rename, advanced search,
+each of which used to set `quitting` and return `tea.Quit` directly). With
+`!busy()` it quits at once: there is nothing to warn about. With work running
+it opens `dlgQuit`, a button dialog built like `jobStartDialog`.
+
+**The three answers.** `Leave it running (l)` is offered only when
+`canOutlive(active)` — every active task is in `App.detached`, i.e. runs in a
+worker process. A copy, move or delete can still raise `Conflict`/`LowSpace`,
+which needs this screen, so it is never offered as something that can be left
+behind; there the dialog offers `Stop it and leave (s)` and `Stay (Esc)` only.
+Focus starts on *Leave* when the work can be left, on *Stay* when it cannot
+(so `Enter` never stops work by accident), and on *Quit* once nothing runs any
+more. `Esc` is `onEsc` → `quitStay`, which also clears a pending stop.
+
+**Stopping first.** `quitStopAndLeave` calls `cancelTask` for every active
+task (the worker job's `.cancel` request, an in-process engine's context, a
+prompt's queued decision — `removePrompts` drops it and `hooks`' blocked
+`Conflict`/`LowSpace` reply unblocks on `ctx.Done`), then sets
+`App.quitAfterStop` instead of quitting. `Update`'s tail turns that into the
+exit: `quitAfterStop && !busy()` → `quitting` + `tea.Quit`, so TwinPane waits
+for the last task to reach a safe point rather than abandoning it. A task
+whose cancel is refused (owned by a prompt this dialog cannot see) keeps the
+dialog open and says so, rather than waiting for a stop that was never
+requested. Input stays live while the stop is in progress (the status row says
+*Stopping N tasks before leaving…* and `t` still shows them), and the exit
+waits for every task running by then — a task started during the wait joins
+it instead of being closed over.
+
+**The question follows the work.** `fillQuitDialog` rebuilds title, body and
+buttons from the tasks that are running *now*, and `refreshQuitDialog` runs
+from `Update`'s tail on every message: a task that finished while the dialog
+was open disappears from it, and the button set is recomputed. The focus
+survives only when the button set is unchanged — a label match across a
+changed set could otherwise move focus from *Stay* onto *Stop it and leave*.
+Prompts queue behind the dialog (`showNextTaskPrompt` refuses while one is
+open), so the question is never silently replaced by a task's own question.
+
+**`Ctrl+C` is unchanged.** The panels-level `browse.interrupt` block in
+`update` runs before the overlay key handlers, so while anything runs `^C`
+still cancels the latest task and never exits; it reaches `requestQuit` only
+when idle, which is exactly when there is nothing to ask about. That ordering
+is what makes "the dialog appears only when the program is actually about to
+exit" true for every key.
+
+Tests: `internal/ui/quit_test.go` — staying, stopping-then-leaving (the
+worker's cancellation arriving before the exit), the in-process task that is
+never offered as leavable, `^C` interrupting instead of quitting, the dialog
+following the tasks to "nothing is running any more", and quitting without a
+question when nothing runs; plus the updated `TestBackgroundTasksKeepUIResponsiveAndCancelSelectedTask`
+(`q` asks rather than opening the task view) and `TestQuittingLeavesADetachedJobRunning`
+(the three answers, and `l` leaving the job running).
