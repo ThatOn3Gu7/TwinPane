@@ -101,6 +101,14 @@ once.
   conversion) can run at once; each has its own window, its own progress and
   its own summary, and leaving one does not touch the other.
 
+- **The README logo is animated.** The header shows
+  `assets/twinpane-logo-animated.svg`: a file is written from one pane into
+  its twin while the status line fills and focus hands over, then it travels
+  back — a seamless 12 s loop that holds its first frame under
+  `prefers-reduced-motion` and switches ink with `prefers-color-scheme`, so
+  one self-contained file (no script, no external font) serves both README
+  themes. The static wordmarks stay in `assets/`.
+
 ## [0.11.0]
 
 Every key TwinPane uses is now listed in `keybinding.json` and can be changed
