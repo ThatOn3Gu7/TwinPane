@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/twinpane-wordmark-dark.svg">
-    <img src="assets/twinpane-wordmark-light.svg" alt="TwinPane" width="440">
-  </picture>
+  <img src="assets/twinpane-logo-animated.svg" alt="TwinPane" width="440">
 </p>
 
 <p align="center">
@@ -892,7 +889,7 @@ TwinPane/
 │   ├── *_check.sh, tui_smoke*.sh   end-to-end tests in a real terminal
 │   ├── ptyterm.py         pseudo-terminal harness for those tests
 │   └── android_seccomp.py Android-like system-call filter for tests on Linux
-├── assets/                logo, icon and wordmark (SVG sources, PNG exports)
+├── assets/                logo, icon and wordmark (animated README logo, SVG sources, PNG exports)
 ├── docs/                  user guide, architecture, release process, test log
 ├── .github/               CI and release workflows, issue templates
 ├── build.sh               builds binaries and release packages (defines the file names)

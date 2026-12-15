@@ -1,0 +1,176 @@
+<!-- TwinPane README logo. Hand-authored and animated: make_assets.py does
+     not produce this file. Keep it self-contained — no scripts, no external
+     font, image or stylesheet — and keep every animation on transform or
+     opacity, so it still runs when the file is loaded as an image on GitHub.
+     Open it in a browser to watch it; with prefers-reduced-motion it holds
+     the first frame. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="744" height="200" viewBox="0 0 744 200" role="img" aria-label="TwinPane">
+<title>TwinPane</title>
+<desc>Two identical terminal panes, one rotated half a turn. A file is lifted, written across the gap, renamed into place, and focus is handed to the twin. Then it travels back.</desc>
+<defs>
+<linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#10294A"/><stop offset="1" stop-color="#0B1D30"/></linearGradient>
+<clipPath id="tk"><rect x="24" y="162" width="152" height="6" rx="3"/></clipPath>
+</defs>
+<style>
+.ink{stroke:#0B1D30}
+.acc{fill:#0284C7}
+@media (prefers-color-scheme:dark){
+.ink{stroke:#F1F5F9}
+.acc{fill:#22D3EE}
+}
+
+.cx{animation:cx 12s infinite}
+.cy{animation:cy 12s infinite}
+.cv{transform-box:fill-box;transform-origin:center;animation:cv 12s infinite}
+.aL{animation:kL 12s infinite}
+.aR{opacity:0;animation:kR 12s infinite}
+.sL{opacity:.4;animation:sL 12s infinite}
+.sR{opacity:.4;animation:sR 12s infinite}
+.fa{transform:scaleX(0);transform-box:fill-box;transform-origin:left center;animation:fa 12s infinite}
+.fb{transform:scaleX(0);transform-box:fill-box;transform-origin:right center;animation:fb 12s infinite}
+.br{opacity:.6;animation:br 3s ease-in-out infinite alternate}
+
+@keyframes cx{
+0%,15%{transform:translateX(0);animation-timing-function:cubic-bezier(.65,0,.2,1)}
+30%,65%{transform:translateX(84px);animation-timing-function:cubic-bezier(.65,0,.2,1)}
+80%,100%{transform:translateX(0)}
+}
+@keyframes cy{
+0%,9%{transform:translateY(0);animation-timing-function:cubic-bezier(.3,.7,.3,1)}
+12%{transform:translateY(-5px)}
+15%{transform:translateY(-5px);animation-timing-function:cubic-bezier(.25,.7,.4,1)}
+22.5%{transform:translateY(-18px);animation-timing-function:cubic-bezier(.6,0,.75,.35)}
+30%{transform:translateY(-5px);animation-timing-function:cubic-bezier(.2,.7,.3,1)}
+33%,59%{transform:translateY(0);animation-timing-function:cubic-bezier(.3,.7,.3,1)}
+62%{transform:translateY(-5px)}
+65%{transform:translateY(-5px);animation-timing-function:cubic-bezier(.25,.7,.4,1)}
+72.5%{transform:translateY(-18px);animation-timing-function:cubic-bezier(.6,0,.75,.35)}
+80%{transform:translateY(-5px);animation-timing-function:cubic-bezier(.2,.7,.3,1)}
+83%,100%{transform:translateY(0)}
+}
+@keyframes cv{
+0%,9%{transform:scale(1);opacity:1;animation-timing-function:cubic-bezier(.3,.7,.3,1)}
+12%{transform:scale(1.12);opacity:1}
+16%{transform:scale(1.12);opacity:.55}
+28%{transform:scale(1.12);opacity:.55;animation-timing-function:cubic-bezier(.3,.7,.3,1)}
+31%{transform:scale(1.16);opacity:1;animation-timing-function:cubic-bezier(.3,.7,.3,1)}
+34%,59%{transform:scale(1);opacity:1;animation-timing-function:cubic-bezier(.3,.7,.3,1)}
+62%{transform:scale(1.12);opacity:1}
+66%{transform:scale(1.12);opacity:.55}
+78%{transform:scale(1.12);opacity:.55;animation-timing-function:cubic-bezier(.3,.7,.3,1)}
+81%{transform:scale(1.16);opacity:1;animation-timing-function:cubic-bezier(.3,.7,.3,1)}
+84%,100%{transform:scale(1);opacity:1}
+}
+@keyframes kL{
+0%,36%{opacity:1}
+42%,84%{opacity:0}
+90%,100%{opacity:1}
+}
+@keyframes kR{
+0%,34%{opacity:0}
+40%,86%{opacity:1}
+92%,100%{opacity:0}
+}
+@keyframes sR{
+0%,10%{opacity:.4}
+14%,32%{opacity:1}
+40%,100%{opacity:.4}
+}
+@keyframes sL{
+0%,60%{opacity:.4}
+64%,82%{opacity:1}
+90%,100%{opacity:.4}
+}
+@keyframes fa{
+0%{transform:scaleX(0);opacity:1}
+15%{transform:scaleX(0);opacity:1;animation-timing-function:cubic-bezier(.65,0,.2,1)}
+30%,36%{transform:scaleX(1);opacity:1}
+42%{transform:scaleX(1);opacity:0}
+42.1%{transform:scaleX(0);opacity:0}
+43%,100%{transform:scaleX(0);opacity:1}
+}
+@keyframes fb{
+0%,65%{transform:scaleX(0);opacity:1;animation-timing-function:cubic-bezier(.65,0,.2,1)}
+80%,86%{transform:scaleX(1);opacity:1}
+92%{transform:scaleX(1);opacity:0}
+92.1%{transform:scaleX(0);opacity:0}
+93%,100%{transform:scaleX(0);opacity:1}
+}
+@keyframes br{
+from{opacity:.3}
+to{opacity:.85}
+}
+@media (prefers-reduced-motion:reduce){
+*{animation:none !important}
+}
+</style>
+
+<!-- tile -->
+<rect x="2" y="2" width="196" height="196" rx="48" fill="url(#tg)" stroke="#24476B" stroke-width="3"/>
+
+<!-- active ring (follows focus) -->
+<g class="aL"><rect class="br" x="19" y="25" width="78" height="130" rx="19" fill="none" stroke="#22D3EE" stroke-width="2"/></g>
+<g class="aR"><rect class="br" x="103" y="25" width="78" height="130" rx="19" fill="none" stroke="#22D3EE" stroke-width="2"/></g>
+
+<!-- left pane -->
+<g transform="translate(24 30)">
+<rect width="68" height="120" rx="14" fill="#3B82F6"/>
+<rect class="aL" width="68" height="120" rx="14" fill="#22D3EE"/>
+<g fill="#0B1D30">
+<rect x="10" y="10" width="34" height="6" rx="3"/>
+<rect x="10" y="26" width="40" height="6" rx="3"/>
+<rect x="10" y="38" width="28" height="6" rx="3"/>
+<rect x="10" y="76" width="36" height="6" rx="3"/>
+<rect x="10" y="88" width="24" height="6" rx="3"/>
+<rect x="10" y="100" width="14" height="6" rx="3"/>
+</g>
+</g>
+
+<!-- right pane: the same pane, turned half a turn -->
+<g transform="translate(108 30) rotate(180 34 60)">
+<rect width="68" height="120" rx="14" fill="#3B82F6"/>
+<rect class="aR" width="68" height="120" rx="14" fill="#22D3EE"/>
+<g fill="#0B1D30">
+<rect x="10" y="10" width="34" height="6" rx="3"/>
+<rect x="10" y="26" width="40" height="6" rx="3"/>
+<rect x="10" y="38" width="28" height="6" rx="3"/>
+<rect x="10" y="76" width="36" height="6" rx="3"/>
+<rect x="10" y="88" width="24" height="6" rx="3"/>
+<rect x="10" y="100" width="14" height="6" rx="3"/>
+</g>
+</g>
+
+<!-- destination slots -->
+<rect class="sL" x="32" y="82" width="52" height="16" rx="6" fill="none" stroke="#0B1D30" stroke-width="2" stroke-dasharray="4 3"/>
+<rect class="sR" x="116" y="82" width="52" height="16" rx="6" fill="none" stroke="#0B1D30" stroke-width="2" stroke-dasharray="4 3"/>
+
+<!-- status line: the write -->
+<rect x="24" y="162" width="152" height="6" rx="3" fill="#1B3A5C"/>
+<g clip-path="url(#tk)">
+<rect class="fa" x="24" y="162" width="152" height="6" fill="#22D3EE"/>
+<rect class="fb" x="24" y="162" width="152" height="6" fill="#22D3EE"/>
+</g>
+
+<!-- the file -->
+<g class="cx"><g class="cy"><g class="cv">
+<rect x="34" y="84" width="48" height="12" rx="4" fill="#F1F5F9"/>
+<rect x="42" y="88" width="24" height="4" rx="2" fill="#0B1D30" fill-opacity=".8"/>
+</g></g></g>
+
+<!-- wordmark: authored geometric strokes, no font -->
+<g class="ink" fill="none" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 4)">
+<path transform="translate(240 0)" d="M7 55H45M26 55V121"/>
+<path transform="translate(298 0)" d="M7 79L21 121L35 79L49 121L63 79"/>
+<path transform="translate(380 0)" d="M7 79V121"/>
+<path transform="translate(406 0)" d="M7 121V79M7 100C7 86 16 79 26 79C38 79 45 87 45 100V121"/>
+<path transform="translate(478 0)" d="M7 121V55H29A17 17 0 0 1 29 89H7"/>
+<g transform="translate(543 0)"><circle cx="28" cy="100" r="21"/><path d="M49 79V121"/></g>
+<path transform="translate(611 0)" d="M7 121V79M7 100C7 86 16 79 26 79C38 79 45 87 45 100V121"/>
+<path transform="translate(675 0)" d="M7 100H49A21 21 0 1 0 45.2 112"/>
+</g>
+<!-- the i-dot follows the active pane -->
+<g transform="translate(380 4)">
+<circle class="acc aL" cx="7" cy="55" r="8"/>
+<circle class="aR" cx="7" cy="55" r="8" fill="#3B82F6"/>
+</g>
+</svg>
