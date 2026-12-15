@@ -33,8 +33,8 @@ OUT=dist
 
 # Plain binaries for ./build.sh (all six targets, as before).
 TARGETS=(linux/amd64 linux/arm64 android/arm64 darwin/amd64 darwin/arm64 windows/amd64)
-# Release packages. windows/amd64 is published as an untested extra; the
-# installer only knows the first five.
+# Release packages. windows/amd64 ships as a plain zip; the installer only
+# knows the first five.
 RELEASE_TARGETS=(android/arm64 linux/arm64 linux/amd64 darwin/arm64 darwin/amd64 windows/amd64)
 
 summary() { # summary DIR FILE... : say where the results are

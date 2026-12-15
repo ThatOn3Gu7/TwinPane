@@ -149,7 +149,7 @@ detect_target() {
 		;;
 	Darwin) os=darwin ;;
 	MINGW* | MSYS* | CYGWIN* | Windows_NT)
-		die "Windows is not supported by this installer. Download twinpane-<version>-windows-amd64.zip (untested) from https://github.com/$REPO/releases"
+		die "Windows is not supported by this installer. Download twinpane-<version>-windows-amd64.zip from https://github.com/$REPO/releases"
 		;;
 	*) die "unsupported operating system: $os_raw (supported: Android/Termux, Linux, macOS)" ;;
 	esac

@@ -2307,8 +2307,8 @@ including the end-to-end test scripts, are in
   to be a rename — so they are deleted permanently, with the typed confirmation
   described above. There is no freedesktop `.Trash-$UID` support, Windows'
   Recycle Bin is not used, and items the *desktop* put in its own trash are
-  not listed. The Windows and macOS code paths are compiled and vetted, but
-  have not been run on those systems.
+  not listed. The Windows build has been run by hand; the macOS code path is
+  compiled and vetted but has not been run on macOS.
 - **Metadata:** permissions and modification times are preserved. Ownership,
   extended attributes, ACLs and hard links are not (hard-linked files become
   separate copies). Sparse files are written in full.
@@ -2345,8 +2345,8 @@ including the end-to-end test scripts, are in
   the [README](../README.md#installation)). Please report the output of `twinpane --version` with
   any problem.
 - Editor hand-over: the job-control handling (editor suspends itself) is
-  POSIX-only. On Windows the editor simply runs in the same console. The macOS,
-  BSD and Windows paths compile and pass `go vet` but have not been run.
+  POSIX-only. On Windows the editor simply runs in the same console. The macOS
+  and BSD paths compile and pass `go vet` but have not been run.
 - GUI editors must be told to wait (e.g. `EDITOR="code --wait"`). Otherwise
   TwinPane resumes immediately.
 - Touch: see the limits under [v0.4.0](#v040-phase-4-usability-touch-polish)

@@ -715,7 +715,7 @@ First public release.
 - Installer script (`scripts/install.sh`) for Termux, Linux and macOS, using
   curl or wget, with SHA-256 verification and atomic installation.
 - Release packages for Android ARM64 (Termux), Linux ARM64, Linux x86_64,
-  macOS ARM64 and macOS x86_64 (plus an untested Windows x86_64 zip), with a
+  macOS ARM64 and macOS x86_64 (plus a Windows x86_64 zip), with a
   `SHA256SUMS` file, built and published by GitHub Actions from version tags.
 - MIT license, logo and wordmark (`assets/`), contributor guide and release
   documentation.

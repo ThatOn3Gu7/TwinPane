@@ -34,7 +34,7 @@ label() {
     linux-amd64) echo "Linux x86_64" ;;
     darwin-arm64) echo "macOS Apple silicon (ARM64)" ;;
     darwin-amd64) echo "macOS Intel (x86_64)" ;;
-    windows-amd64) echo "Windows x86_64 (untested)" ;;
+    windows-amd64) echo "Windows x86_64" ;;
     *) echo "$1" ;;
   esac
 }
@@ -82,5 +82,5 @@ grep ' twinpane-$tag-darwin-arm64.tar.gz\$' SHA256SUMS | shasum -a 256 -c -   # 
 The Linux and macOS binaries were started (\`--version\`) on GitHub's runners
 before publishing. The Android build is checked to be an Android ARM64
 program but is not run in CI (there is no Android runner). The Windows build
-is compiled only.
+has been run by hand in Windows Terminal.
 EOF
