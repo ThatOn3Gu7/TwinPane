@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -32,6 +33,7 @@ type opExtractDoneMsg struct {
 	res         archive.ExtractResult
 	parent      string
 	parentFocus string
+	req         archive.ExtractRequest // the request that ran (password retry)
 }
 
 // zipNames are file extensions offered as archives in the hint bar (any
@@ -152,7 +154,7 @@ func (a *App) archiveOpened(p *panel.Panel) {
 		notes = append(notes, fmt.Sprintf("%s visible but never followed or extracted", plural(arc.UnsafeLinks, "unsafe link")))
 	}
 	if arc.Encrypted > 0 {
-		notes = append(notes, fmt.Sprintf("%d encrypted (cannot be read)", arc.Encrypted))
+		notes = append(notes, fmt.Sprintf("%d locked (TwinPane asks for the password to open or extract them)", arc.Encrypted))
 	}
 	if arc.Duplicates > 0 {
 		notes = append(notes, fmt.Sprintf("%d duplicate names ignored", arc.Duplicates))
@@ -177,7 +179,8 @@ func stem(name string) string {
 // extractTarget is the archive to extract and what from it.
 type extractTarget struct {
 	archive string   // path of the archive file
-	tool    string   // 7-Zip, for 7Z and RAR
+	tool    string   // 7-Zip, for 7Z and RAR (and WinZip AES ZIPs)
+	staged  bool     // unpacked by 7-Zip into a temporary folder first
 	single  string   // output name when decompressing a single compressed file
 	base    string   // inner folder the members are relative to
 	members []string // inner paths; nil = whole archive
@@ -212,6 +215,13 @@ func (a *App) beginExtract(all bool) tea.Cmd {
 			if len(targets) == 0 {
 				a.noteStatus(lvlErr, "nothing to extract: put the cursor on an entry or select entries with Space (X extracts everything)")
 				return nil
+			}
+			if arc.Format.Format == archive.FormatZIP {
+				// Same as on the filesystem: keep a 7-Zip path at hand for a
+				// WinZip AES archive (ExtractAny only uses it when needed).
+				if c, _ := compress.Find(compress.Detect(a.lookPath), compress.SevenZ); c.Available {
+					t.tool = c.Tool
+				}
 			}
 			t.base = p.ArchiveInner()
 			for _, e := range targets {
@@ -261,7 +271,14 @@ func (a *App) beginExtract(all bool) tea.Cmd {
 				a.noteStatus(lvlErr, fmt.Sprintf("extracting %s archives needs 7-Zip (7zz, 7z, 7za or 7zr), not found — %s", info.Name(), hint))
 				return nil
 			}
-			t.tool = c.Tool
+			t.tool, t.staged = c.Tool, true
+		case info.Format == archive.FormatZIP:
+			// A ZIP encrypted with WinZip AES can only be unpacked by
+			// 7-Zip: find it now so ExtractAny can hand the archive over
+			// (it is only used when the archive really needs it).
+			if c, _ := compress.Find(compress.Detect(a.lookPath), compress.SevenZ); c.Available {
+				t.tool = c.Tool
+			}
 		}
 		t.archive = e.Path
 		destDir = filepath.Dir(e.Path)
@@ -285,7 +302,7 @@ func (a *App) beginExtract(all bool) tea.Cmd {
 	if t.single != "" {
 		d.body = append(d.body, text("Writes the file: "+fsys.SanitizeName(t.single)))
 	}
-	if t.tool != "" {
+	if t.staged {
 		d.body = append(d.body, hint("Unpacked with "+filepath.Base(t.tool)+" into a temporary folder first; nothing is moved into place if it fails."))
 	}
 	if len(t.names) > 0 {
@@ -317,7 +334,7 @@ func (a *App) beginExtract(all bool) tea.Cmd {
 		}
 		a.dialog = nil
 		return a.startExtract(srcIdx, archive.ExtractRequest{Archive: t.archive, Members: t.members, Base: t.base, DestDir: dest,
-			SevenZip: t.tool, OutputName: t.single})
+			SevenZip: t.tool, OutputName: t.single, RequirePassword: true})
 	}
 	a.dialog = d
 	return nil
@@ -342,18 +359,21 @@ func resolveUserPath(v, base string) (string, error) {
 func (a *App) startExtract(srcIdx int, req archive.ExtractRequest) tea.Cmd {
 	req.Members = append([]string(nil), req.Members...)
 	req.DestDir = filepath.Clean(req.DestDir)
+	if req.Password == "" {
+		req.Password = a.arcPass[req.Archive] // typed earlier in this session
+	}
 	s, ctx := a.newSession("Extracting", srcIdx, []string{req.Archive})
 	s.to = req.DestDir
 	a.historyTouch(s)
 	h := a.hooks(ctx, s)
 	go func() {
 		if ctx.Err() != nil {
-			s.events <- opExtractDoneMsg{s.id, archive.ExtractResult{Dest: req.DestDir, Canceled: true}, "", ""}
+			s.events <- opExtractDoneMsg{s.id, archive.ExtractResult{Dest: req.DestDir, Canceled: true}, "", "", req}
 			return
 		}
 		parent, parentFocus := missingDestinationParent(req.DestDir)
 		if ctx.Err() != nil {
-			s.events <- opExtractDoneMsg{s.id, archive.ExtractResult{Dest: req.DestDir, Canceled: true}, "", ""}
+			s.events <- opExtractDoneMsg{s.id, archive.ExtractResult{Dest: req.DestDir, Canceled: true}, "", "", req}
 			return
 		}
 		res := archive.ExtractAny(ctx, req, h) // ZIP: archive.Extract
@@ -362,7 +382,7 @@ func (a *App) startExtract(srcIdx int, req archive.ExtractRequest) tea.Cmd {
 				parent, parentFocus = "", ""
 			}
 		}
-		s.events <- opExtractDoneMsg{s.id, res, parent, parentFocus}
+		s.events <- opExtractDoneMsg{s.id, res, parent, parentFocus, req}
 	}()
 	return a.startCmds(s)
 }
@@ -389,7 +409,38 @@ func missingDestinationParent(dest string) (parent, focus string) {
 	}
 }
 
-func (a *App) finishExtract(s *opSession, res archive.ExtractResult, parent, parentFocus string) tea.Cmd {
+func (a *App) finishExtract(s *opSession, res archive.ExtractResult, parent, parentFocus string, req archive.ExtractRequest) tea.Cmd {
+	srcIdx := s.srcPanel
+	// A locked archive stopped the extraction before anything was written
+	// (see archive.zipPasswordGate), so ask for the password and run the
+	// same request again; declining extracts the entries that are open and
+	// reports the locked ones.
+	if req.RequirePassword && extractNeedsPassword(res) {
+		summary := errText(res.Fatal)
+		if res.Fatal == nil {
+			summary = "a password is required for the locked entries"
+		}
+		wrong := errors.Is(res.Fatal, archive.ErrPassword)
+		if wrong {
+			delete(a.arcPass, req.Archive) // never retry a rejected password
+		}
+		a.setStatusRow("", lvlInfo)
+		details := []string{"Into: " + res.Dest}
+		details = appendTaskDetail(details, "Stopped", res.Fatal)
+		a.finishTask(s, taskFailed, summary, details...)
+		// The password that failed is dropped here: startExtract picks up
+		// whatever is typed into the prompt (the session cache).
+		req.Password = ""
+		return a.askArchivePassword(req.Archive,
+			fmt.Sprintf("Extracting %s needs its password.", fsys.SanitizeName(filepath.Base(req.Archive))),
+			wrong,
+			func() tea.Cmd { return a.startExtract(srcIdx, req) },
+			func() tea.Cmd {
+				giveUp := req
+				giveUp.Password, giveUp.RequirePassword = "", false
+				return a.startExtract(srcIdx, giveUp)
+			})
+	}
 	focus := ""
 	if len(res.Top) > 0 {
 		focus = res.Top[0]
@@ -443,3 +494,61 @@ func (a *App) finishExtract(s *opSession, res archive.ExtractResult, parent, par
 }
 
 // Creating archives (z) moved to compress.go in phase 6.
+
+// ---- locked archives ---------------------------------------------------------
+
+// extractNeedsPassword reports whether an extraction stopped because the
+// archive is locked or the password was rejected (see archive.PasswordProblem).
+func extractNeedsPassword(res archive.ExtractResult) bool {
+	if archive.PasswordProblem(res.Fatal) {
+		return true
+	}
+	for _, e := range res.Errors {
+		if archive.PasswordProblem(e.Err) {
+			return true
+		}
+	}
+	return false
+}
+
+// askArchivePassword asks for the password of archivePath before going on.
+// why names the operation that needs it, wrong reports a rejected password,
+// retry runs once a password has been accepted (it reads the password from
+// the session cache) and giveUp, when set, runs when the user presses Esc.
+//
+// The password is kept in memory for this session only: it is never written
+// to disk, and a rejected one is forgotten immediately.
+func (a *App) askArchivePassword(archivePath, why string, wrong bool, retry, giveUp func() tea.Cmd) tea.Cmd {
+	d := &dialog{kind: dlgPassword, title: "Password for " + fsys.SanitizeName(filepath.Base(archivePath)) + "?"}
+	d.body = []dline{text(why)}
+	if wrong {
+		d.body = append(d.body, warn("That password was rejected — check it and type it again."))
+	}
+	d.body = append(d.body,
+		path(archivePath),
+		blank(),
+		hint("Typed here only: kept in memory for this session, never written to disk, and forgotten if it does not open the archive. Esc gives up."))
+	d.input = a.newMaskedInput("")
+	d.inputLabel = "Password:"
+	d.footer = "Enter unlock · Esc cancel"
+	d.onSubmit = func(a *App, v string) tea.Cmd {
+		if v == "" {
+			a.dialog.errLine = "type the password (Esc gives up)"
+			return nil
+		}
+		if a.arcPass == nil {
+			a.arcPass = map[string]string{}
+		}
+		a.arcPass[archivePath] = v
+		a.dialog = nil
+		return retry()
+	}
+	if giveUp != nil {
+		d.onEsc = func(a *App) tea.Cmd {
+			a.dialog = nil
+			return giveUp()
+		}
+	}
+	a.dialog = d
+	return nil
+}

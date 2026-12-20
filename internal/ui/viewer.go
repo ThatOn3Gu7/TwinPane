@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	pathpkg "path"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/ThatOn3Gu7/TwinPane/internal/archive"
 	"github.com/ThatOn3Gu7/TwinPane/internal/cloud"
 	"github.com/ThatOn3Gu7/TwinPane/internal/fsys"
 	"github.com/ThatOn3Gu7/TwinPane/internal/panel"
@@ -37,6 +39,11 @@ type viewer struct {
 	loading bool
 	doc     *textview.Doc
 	err     error
+
+	// locked archives: which archive the entry came from, and how to open it
+	// again after a password has been typed (nil when not applicable)
+	arcPath string
+	reopen  func() tea.Cmd
 
 	// remote previews (rclone): read-only, staged privately and removed as
 	// soon as the text is in memory (see viewer_remote.go)
@@ -106,8 +113,21 @@ func (a *App) openViewer(p *panel.Panel, e fsys.Entry) tea.Cmd {
 		}
 		v.inArc = true
 		v.where = arc.Display(innerDir(inner))
+		v.arcPath = arc.Path
+		v.reopen = func() tea.Cmd { return a.openViewer(p, e) }
+		pw := a.arcPass[arc.Path] // "" when not known: the reader says so
+		// A locked entry with no password typed yet: the index already says
+		// so, ask before anything is read. A wrong one is not caught here
+		// (the check byte lives in the entry, not the index) — the read
+		// fails with ErrPassword and the viewer asks again then. An AES
+		// entry is left to the viewer, which explains that 7-Zip is needed.
+		if ent, found := arc.Lookup(inner); found && errors.Is(ent.CanRead(pw), archive.ErrEncrypted) {
+			return a.askArchivePassword(arc.Path,
+				fmt.Sprintf("Viewing %s needs the password for this archive.", fsys.SanitizeName(e.Name)),
+				false, v.reopen, nil)
+		}
 		load = func() (*textview.Doc, error) {
-			rc, ent, err := arc.OpenEntry(inner)
+			rc, ent, err := arc.OpenEntry(inner, pw)
 			if err != nil {
 				return nil, err
 			}
@@ -191,6 +211,17 @@ func (a *App) viewerLoaded(m viewLoadedMsg) tea.Cmd {
 	v.loading = false
 	v.doc, v.err = m.doc, m.err
 	if m.doc == nil {
+		// A password that was rejected (or never given, if the entry was
+		// locked between the index and the read): forget it, close this
+		// failed view and ask again instead of showing a dead end.
+		if v.inArc && v.arcPath != "" && v.reopen != nil && archive.PasswordProblem(m.err) {
+			wrong := errors.Is(m.err, archive.ErrPassword)
+			delete(a.arcPass, v.arcPath)
+			a.viewer = nil
+			return a.askArchivePassword(v.arcPath,
+				fmt.Sprintf("Viewing %s: the password did not open this archive.", fsys.SanitizeName(v.name)),
+				wrong, v.reopen, nil)
+		}
 		return nil
 	}
 	v.disp = make([]string, len(m.doc.Lines))

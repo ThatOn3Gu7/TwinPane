@@ -9,6 +9,18 @@ The complete description of every feature is in
 
 ## [Unreleased]
 
+Locked archives are no longer a dead end. Opening or extracting an entry of
+a password-protected ZIP (or 7Z/RAR) now asks for the password in a dialog
+that hides what you type, keeps it in memory for the session only, and asks
+again — saying it was rejected — when it does not open the archive. Nothing
+is extracted before a password works: the destination folder is not even
+created, so a retry starts clean, and `Esc` in the prompt gives up and
+extracts the entries that are not locked instead. Traditional ZIP encryption
+(the kind `zip -P` and most tools write) is decrypted by TwinPane itself, so
+it needs no extra program; WinZip AES and 7Z/RAR are handed to 7-Zip when it
+is installed. Browsing a locked archive lists its names as before, and the
+status line now says how many entries need a password.
+
 Long jobs no longer hold the screen. A compression (`z`) or a video conversion
 (`V`) now asks whether you want to watch it or let it run in the background,
 and the progress window it opens can be left at any time with `Esc` — the job

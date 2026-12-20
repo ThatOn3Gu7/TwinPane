@@ -174,7 +174,7 @@ func TestBrowseTreeWithoutExtracting(t *testing.T) {
 		t.Fatalf("size order %q", got)
 	}
 	// reading one entry
-	rc, e, err := a.OpenEntry("docs/a.md")
+	rc, e, err := a.OpenEntry("docs/a.md", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestBrowseTreeWithoutExtracting(t *testing.T) {
 	if string(b) != "# a" || e.Name != "a.md" {
 		t.Fatalf("entry data %q", b)
 	}
-	if _, _, err := a.OpenEntry("docs"); !errors.Is(err, ErrIsDir) {
+	if _, _, err := a.OpenEntry("docs", ""); !errors.Is(err, ErrIsDir) {
 		t.Fatalf("open folder: %v", err)
 	}
 }
@@ -259,13 +259,13 @@ func TestDamagedAndUnsupportedArchives(t *testing.T) {
 	if a.Encrypted != 1 {
 		t.Fatalf("encrypted count %d", a.Encrypted)
 	}
-	if _, _, err := a.OpenEntry("enc.txt"); !errors.Is(err, ErrEncrypted) {
+	if _, _, err := a.OpenEntry("enc.txt", ""); !errors.Is(err, ErrEncrypted) {
 		t.Fatalf("encrypted: %v", err)
 	}
-	if _, _, err := a.OpenEntry("odd.bin"); !errors.Is(err, ErrUnsupported) {
+	if _, _, err := a.OpenEntry("odd.bin", ""); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("method 99: %v", err)
 	}
-	rc, _, err := a.OpenEntry("badcrc.txt")
+	rc, _, err := a.OpenEntry("badcrc.txt", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -540,7 +540,7 @@ func TestCreateFromFilesDirsAndSelection(t *testing.T) {
 	if strings.Join(got, ",") != want {
 		t.Fatalf("entries %v", got)
 	}
-	rc, _, err := a.OpenEntry("folder/nested/n.txt")
+	rc, _, err := a.OpenEntry("folder/nested/n.txt", "")
 	if err != nil {
 		t.Fatal(err)
 	}

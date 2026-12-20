@@ -70,6 +70,10 @@ const (
 
 	// quitting with work still running (Q / Ctrl+C): leave it, stop it, stay
 	dlgQuit
+
+	// locked archives: the password prompt (viewing or extracting a
+	// password-protected entry)
+	dlgPassword
 )
 
 // dlgCompress is the compression dialog (z). It kept the kind of the

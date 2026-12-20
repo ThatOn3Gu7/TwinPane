@@ -854,10 +854,11 @@ so 7-Zip never creates them, not even in its temporary folder; files stored
 7-Zip, such as p7zip 16.02, an archive that contains links is refused
 before anything is extracted, with a hint to install a current 7-Zip
 (`pkg install 7zip`); archives without links extract normally.
-Password-protected 7Z/RAR archives are refused with a clear message (7-Zip
-never waits for a password). A file in no supported format, or a 7Z/RAR
-without 7-Zip, is refused with the list of formats or the package to
-install.
+Password-protected 7Z/RAR archives ask for the password instead: 7-Zip
+never waits for one (its stdin is closed), so TwinPane passes the password
+it was given with `-p`, and asks again when 7-Zip rejects it. A file in no
+supported format, or a 7Z/RAR without 7-Zip, is refused with the list of
+formats or the package to install.
 
 #### New folder (`F7`, or `n` → *New folder…*)
 
@@ -1213,6 +1214,18 @@ overflows. Tap targets cover the whole chip and description.
   normal and independent.
 - **View** an entry with `Enter` or `v`. It is read through the same bounded
   viewer, still without extracting anything to disk.
+- **Locked (password-protected) archives.** Viewing or extracting an entry
+  that is encrypted asks for the password in its own dialog, whose field
+  shows bullets instead of what you type. The password is kept in memory for
+  the session only — never written to disk — and a password that does not
+  open the archive is forgotten and asked for again. Nothing is extracted
+  before one works: a wrong password leaves the destination untouched, and
+  `Esc` in the prompt gives up and extracts the entries that are not locked,
+  reporting the rest. Browsing lists the names of a locked archive without a
+  password, and the status line says how many entries are locked. ZIP files
+  encrypted with WinZip AES (from WinZip and many Windows tools) are
+  unpacked with 7-Zip when it is installed; viewing such an entry says that
+  7-Zip is needed.
 - **Extract:**
   - Inside an archive, `x` (or `c`/`F5`) extracts the selected entries, or
     the one under the cursor. Folders are extracted recursively. The default
@@ -1253,7 +1266,9 @@ overflows. Tap targets cover the whole chip and description.
     file and never destroys the file it would have replaced.
   - The destination's free space is checked against the declared sizes
     before starting.
-  - Encrypted entries and unsupported compression methods are reported per
+  - A locked archive is refused before the destination folder is created,
+    so the password can be asked for and the extraction run again without
+    cleaning anything up. Unsupported compression methods are reported per
     entry. Corrupt or non-ZIP files are refused when opened, and the panel
     stays where it was.
 
@@ -2365,8 +2380,8 @@ including the end-to-end test scripts, are in
 - Archives: ZIP (including `.jar`, `.apk`, `.epub` and other ZIP-based files)
   and TAR-family archives can be browsed read-only and selectively extracted.
   Single compressed files and 7Z/RAR can be extracted as a whole, but not
-  browsed or selectively extracted; 7Z/RAR need 7-Zip, and encrypted archives
-  are refused. ZIP entries using methods other than "stored" and "deflate"
+  browsed or selectively extracted; 7Z/RAR need 7-Zip, and encrypted
+  archives ask for a password. ZIP entries using methods other than "stored" and "deflate"
   are listed but can't be viewed or extracted. Archives can't be modified in
   place. Unsafe paths, links and special TAR entries are never materialized;
   extracted regular files and directories get reduced permissions. ZIP is
@@ -2399,8 +2414,9 @@ including the end-to-end test scripts, are in
   7Z needs an installed 7-Zip; creating and extracting 7Z
   were tested on Linux x86_64 with 7-Zip 21.07, 22.01, 23.01, 25.01, 26.04
   and p7zip 16.02 (not with Termux's `7zip` package on a phone). XZ has a single
-  setting (the Go library has no levels). Encryption/passwords and split
-  archives are not supported. TAR entries get the names, permissions,
+  setting (the Go library has no levels). Split archives are not supported;
+  passwords for encrypted archives are asked for (ZIP is decrypted by
+  TwinPane itself, 7Z/RAR and WinZip AES ZIP through 7-Zip). TAR entries get the names, permissions,
   modification times, owner IDs and links that Go's `archive/tar` records;
   ACLs and extended attributes are not stored. GZIP keeps the original
   name in the header only when it is Latin-1.

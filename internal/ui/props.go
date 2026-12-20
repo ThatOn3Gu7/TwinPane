@@ -574,7 +574,7 @@ func (a *App) archivePropsLines(field, fieldPath func(l, v string) propsLine) []
 		lines = append(lines, field("Stored", fileinfo.Symbolic(e.Mode)+"  "+fileinfo.Octal(e.Mode)+" (extracted as 0644 / 0755)"))
 	}
 	if e.Encrypted {
-		lines = append(lines, field("Encrypted", "yes (cannot be viewed or extracted)"))
+		lines = append(lines, field("Encrypted", "yes (TwinPane asks for the password when you open or extract it)"))
 	} else if err := e.Supported(); err != nil && !e.IsDir {
 		lines = append(lines, field("Note", errText(err)))
 	}

@@ -25,6 +25,15 @@ type ExtractRequest struct {
 	// phase 9 (ExtractAny)
 	SevenZip   string // absolute path of 7-Zip, for 7Z and RAR ("" = not installed)
 	OutputName string // name of the decompressed file of a single compressed file ("" = the name without its extension)
+
+	// locked archives
+	Password string // archive password, "" when none is known
+	// RequirePassword makes an encrypted selection fail before anything is
+	// written when the password is missing or wrong, instead of writing the
+	// unencrypted entries and reporting the locked ones. TwinPane sets it
+	// because it can prompt for the password and run the extraction again;
+	// without a password the entries are simply reported as errors.
+	RequirePassword bool
 }
 
 // ExtractResult summarises a finished extraction.
@@ -129,13 +138,6 @@ func Extract(ctx context.Context, req ExtractRequest, hooks ops.Hooks) ExtractRe
 		return res
 	}
 	rep := &reporter{hooks: hooks, p: ops.Progress{Phase: "scanning"}}
-	dest, err := prepareDest(req.DestDir)
-	res.Dest = dest
-	if err != nil {
-		res.Fatal = err
-		return res
-	}
-
 	zr, err := zip.OpenReader(req.Archive)
 	if err != nil {
 		res.Fatal = describeOpenErr(err)
@@ -172,12 +174,29 @@ func Extract(ctx context.Context, req ExtractRequest, hooks ops.Hooks) ExtractRe
 		}
 	}
 
+	// Password gate: when the caller can ask for a password, a locked
+	// selection fails here — before the destination folder is created — so a
+	// missing or wrong password extracts nothing at all and the caller can
+	// prompt and try again.
+	if req.RequirePassword {
+		if err := zipPasswordGate(req, byRaw, todo); err != nil {
+			res.Fatal = err
+			return res
+		}
+	}
+	dest, err := prepareDest(req.DestDir)
+	res.Dest = dest
+	if err != nil {
+		res.Fatal = err
+		return res
+	}
+
 	var total int64
 	files := 0
 	for _, e := range todo {
 		if !e.IsDir {
 			files++
-			if !e.Symlink && e.Supported() == nil {
+			if !e.Symlink && e.CanRead(req.Password) == nil {
 				total += int64(e.Size)
 			}
 		}
@@ -191,7 +210,8 @@ func Extract(ctx context.Context, req ExtractRequest, hooks ops.Hooks) ExtractRe
 		}
 	}
 
-	x := &extractor{ctx: ctx, dest: dest, res: &res, rep: rep, hooks: hooks, top: map[string]bool{}}
+	x := &extractor{ctx: ctx, dest: dest, res: &res, rep: rep, hooks: hooks, top: map[string]bool{},
+		arcPath: req.Archive, password: req.Password}
 	for _, e := range todo {
 		if ctx.Err() != nil {
 			res.Canceled = true
@@ -222,6 +242,8 @@ type extractor struct {
 	res      *ExtractResult
 	rep      *reporter
 	hooks    ops.Hooks
+	arcPath  string // archive file (needed to decrypt entries)
+	password string // archive password, "" when not encrypted
 	applyAll *ops.Action
 	top      map[string]bool
 	srcBytes bool // progress counts bytes read from the archive file (TAR, single files, 7-Zip)
@@ -301,7 +323,7 @@ func (x *extractor) entry(e *Entry, rel string, zf *zip.File) {
 		x.res.Links++
 		return
 	}
-	if err := e.Supported(); err != nil {
+	if err := e.CanRead(x.password); err != nil {
 		x.fail(e.Inner, err)
 		return
 	}
@@ -389,13 +411,30 @@ func prepareDest(dir string) (string, error) {
 	return dest, nil
 }
 
-// write decompresses zf to a temporary file next to t and renames it onto t.
-func (x *extractor) write(zf *zip.File, e *Entry, t string, overwrite bool) (int64, error) {
+// open reads an entry's data, decrypting it when the archive is locked and
+// the password is known (the gate has already checked that it works).
+func (x *extractor) open(zf *zip.File, e *Entry) (io.ReadCloser, error) {
+	if e.Encrypted {
+		off, err := zf.DataOffset()
+		if err != nil {
+			return nil, err
+		}
+		return openZipCrypto(x.arcPath, off, zf, x.password, false)
+	}
 	rc, err := zf.Open()
 	if err != nil {
 		if errors.Is(err, zip.ErrAlgorithm) {
-			return 0, ErrUnsupported
+			return nil, ErrUnsupported
 		}
+		return nil, err
+	}
+	return rc, nil
+}
+
+// write decompresses zf to a temporary file next to t and renames it onto t.
+func (x *extractor) write(zf *zip.File, e *Entry, t string, overwrite bool) (int64, error) {
+	rc, err := x.open(zf, e)
+	if err != nil {
 		return 0, err
 	}
 	defer rc.Close()

@@ -75,7 +75,7 @@ func TestBrowseLegacyRegularTARFile(t *testing.T) {
 	if !isTARRegular(tar.TypeRegA) || e.TarType != tar.TypeReg || e.Supported() != nil {
 		t.Fatalf("legacy regular entry should be browseable: %+v, supported=%v", e, e.Supported())
 	}
-	rc, _, err := a.OpenEntry("legacy.txt")
+	rc, _, err := a.OpenEntry("legacy.txt", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,10 +124,10 @@ func TestBrowseTARReadOnlyAndNested(t *testing.T) {
 	if !ok || !link.Symlink || !link.UnsafeLink || link.LinkTarget != "/etc/passwd" || link.MethodName() != "link (not opened)" {
 		t.Fatalf("link metadata: %+v, found=%v", link, ok)
 	}
-	if _, _, err := a.OpenEntry("top/link"); !errors.Is(err, ErrSymlink) {
+	if _, _, err := a.OpenEntry("top/link", ""); !errors.Is(err, ErrSymlink) {
 		t.Fatalf("link open: %v", err)
 	}
-	rc, entry, err := a.OpenEntry("top/a.txt")
+	rc, entry, err := a.OpenEntry("top/a.txt", "")
 	if err != nil {
 		t.Fatal(err)
 	}

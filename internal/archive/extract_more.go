@@ -2,6 +2,7 @@ package archive
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"context"
 	"errors"
@@ -20,9 +21,10 @@ import (
 )
 
 // ExtractAny extracts the archive or compressed file req.Archive in
-// whatever supported format it is (see Detect): ZIP with Extract, TAR and
-// compressed TAR and single compressed files natively, 7Z and RAR with the
-// 7-Zip program req.SevenZip. Every format follows the safety rules of
+// whatever supported format it is (see Detect): ZIP with Extract (WinZip
+// AES ZIPs are handed to 7-Zip), TAR and compressed TAR and single
+// compressed files natively, 7Z and RAR with the 7-Zip program
+// req.SevenZip. Every format follows the safety rules of
 // Extract: nothing is written outside DestDir or through a symbolic link,
 // existing files are replaced only after Hooks.Conflict answered Overwrite,
 // files appear only when complete, links and special files are never
@@ -40,7 +42,23 @@ func ExtractAny(ctx context.Context, req ExtractRequest, hooks ops.Hooks) Extrac
 	}
 	switch info.Format {
 	case FormatZIP:
-		return Extract(ctx, req, hooks)
+		aes, err := zipHasAES(req)
+		if err != nil {
+			return ExtractResult{Dest: req.DestDir, Fatal: err}
+		}
+		if !aes {
+			return Extract(ctx, req, hooks)
+		}
+		// WinZip AES (method 99) is only implemented by 7-Zip: route the
+		// whole-archive extraction through it, like 7Z and RAR.
+		switch {
+		case req.SevenZip == "":
+			return ExtractResult{Dest: req.DestDir, Fatal: ErrNeeds7zip}
+		case len(req.Members) > 0:
+			return ExtractResult{Dest: req.DestDir, Fatal: fmt.Errorf(
+				"only a whole AES-encrypted ZIP can be extracted; select the archive itself (%w)", ErrNeeds7zip)}
+		}
+		return extract7z(ctx, req, info, hooks)
 	case FormatSingle, Format7z, FormatRAR:
 		if len(req.Members) > 0 {
 			return ExtractResult{Dest: req.DestDir, Fatal: fmt.Errorf("%s can only be extracted as a whole", info.Name())}
@@ -450,8 +468,9 @@ func extractSingle(ctx context.Context, req ExtractRequest, codec Codec, hooks o
 
 var percent7z = regexp.MustCompile(`(\d{1,3})%`)
 
-// ErrNeeds7zip is returned for 7Z and RAR without an installed 7-Zip.
-var ErrNeeds7zip = errors.New("extracting 7Z and RAR archives needs 7-Zip (7zz, 7z, 7za or 7zr)")
+// ErrNeeds7zip is returned for formats TwinPane only reads through 7-Zip
+// (7Z, RAR and WinZip AES) when no 7-Zip is installed.
+var ErrNeeds7zip = errors.New("this archive needs 7-Zip (7zz, 7z, 7za or 7zr)")
 
 func extract7z(ctx context.Context, req ExtractRequest, info Info, hooks ops.Hooks) ExtractResult {
 	res := ExtractResult{}
@@ -494,7 +513,7 @@ func extract7z(ctx context.Context, req ExtractRequest, info Info, hooks ops.Hoo
 	defer os.RemoveAll(staging)
 	rep.report(true)
 
-	listed, err := run7z(ctx, req.SevenZip, src, staging, info, rep)
+	listed, err := run7z(ctx, req.SevenZip, src, staging, req.Password, info, rep)
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			res.Canceled = true
@@ -594,12 +613,12 @@ func (x *extractor) moveFile(rel, staged string) {
 
 // run7z lists the archive, then extracts it into staging without the
 // links (see sevenzip_list.go).
-func run7z(ctx context.Context, tool, src, staging string, info Info, rep *reporter) (listing7z, error) {
+func run7z(ctx context.Context, tool, src, staging, password string, info Info, rep *reporter) (listing7z, error) {
 	var (
 		l    listing7z
 		perr error
 	)
-	err := exec7z(ctx, tool, []string{"l", "-slt", "--", src}, staging, info, func(r io.Reader) {
+	err := exec7z(ctx, tool, withPassword([]string{"l", "-slt"}, password, src), staging, info, password, func(r io.Reader) {
 		l, perr = parseList7z(r)
 	})
 	if err != nil {
@@ -620,8 +639,8 @@ func run7z(ctx context.Context, tool, src, staging string, info Info, rep *repor
 	}
 	args := []string{"x", "-y", "-bso0", "-bse2", "-bsp1", "-o" + staging}
 	args = append(args, l.exclusions()...)
-	args = append(args, "--", src)
-	return l, exec7z(ctx, tool, args, staging, info, func(r io.Reader) {
+	args = withPassword(args, password, src)
+	return l, exec7z(ctx, tool, args, staging, info, password, func(r io.Reader) {
 		buf := make([]byte, 4096)
 		for {
 			n, err := r.Read(buf)
@@ -647,10 +666,21 @@ func version7zName(v int) string {
 	return fmt.Sprintf("version %d", v)
 }
 
+// withPassword appends 7-Zip's -p switch (the password has to be attached
+// to the flag) and the archive path to args. Without a password no -p is
+// passed at all: 7-Zip then fails on a locked archive instead of prompting,
+// and that failure is turned into ErrEncrypted.
+func withPassword(args []string, password, src string) []string {
+	if password != "" {
+		args = append(args, "-p"+password)
+	}
+	return append(args, "--", src)
+}
+
 // exec7z runs 7-Zip with args (no shell; stdin closed so an encrypted
 // archive fails instead of prompting), passes its output to consume and
 // explains a failure. Cancelling ctx kills it.
-func exec7z(ctx context.Context, tool string, args []string, dir string, info Info, consume func(io.Reader)) error {
+func exec7z(ctx context.Context, tool string, args []string, dir string, info Info, password string, consume func(io.Reader)) error {
 	outR, outW, err := os.Pipe()
 	if err != nil {
 		return err
@@ -707,7 +737,7 @@ func exec7z(ctx context.Context, tool string, args []string, dir string, info In
 		return werr
 	}
 	if st.Code != 0 || st.Signal != 0 {
-		return explain7z(info, st.Code, stderr.String())
+		return explain7z(info, st.Code, stderr.String(), password)
 	}
 	return nil
 }
@@ -743,8 +773,10 @@ func awaitReaders(outDone, errDone chan struct{}, outR, errR *os.File) {
 	}
 }
 
-// explain7z turns 7-Zip's error output into a message.
-func explain7z(info Info, code int, stderr string) error {
+// explain7z turns 7-Zip's error output into a message. When a password was
+// supplied and 7-Zip still refused, the error is ErrPassword (so the caller
+// can ask again); without one it is ErrEncrypted (ask in the first place).
+func explain7z(info Info, code int, stderr, password string) error {
 	low := strings.ToLower(stderr)
 	last := ""
 	for _, l := range strings.Split(stderr, "\n") {
@@ -754,7 +786,10 @@ func explain7z(info Info, code int, stderr string) error {
 	}
 	switch {
 	case strings.Contains(low, "wrong password"), strings.Contains(low, "break signaled"), strings.Contains(low, "enter password"):
-		return fmt.Errorf("the %s archive is password-protected: encrypted archives are not supported (nothing was extracted)", info.Name())
+		if password != "" {
+			return fmt.Errorf("%w; nothing was extracted from the %s archive", ErrPassword, info.Name())
+		}
+		return fmt.Errorf("%w; nothing was extracted from the %s archive", ErrEncrypted, info.Name())
 	case strings.Contains(low, "unsupported method"), strings.Contains(low, "unsupported archive"):
 		return fmt.Errorf("this 7-Zip cannot read the %s archive (%s); nothing was extracted", info.Name(), last)
 	case strings.Contains(low, "cannot open the file as"), strings.Contains(low, "can not open the file as"), strings.Contains(low, "unexpected end"),
@@ -785,4 +820,45 @@ func utf8Env() []string {
 		break
 	}
 	return append(env, "LC_ALL=C.UTF-8")
+}
+
+// zipHasAES reports whether the extraction selects an entry encrypted with
+// WinZip AES (method 99), which TwinPane can only hand to 7-Zip. The common
+// case (no AES entry anywhere) is settled by a scan of the headers, without
+// building the index that Extract is about to build anyway.
+func zipHasAES(req ExtractRequest) (bool, error) {
+	zr, err := zip.OpenReader(req.Archive)
+	if err != nil {
+		return false, describeOpenErr(err)
+	}
+	defer zr.Close()
+	for _, f := range zr.File {
+		if f.Method != zipMethodAES {
+			continue
+		}
+		return zipAESInScope(req, zr.File)
+	}
+	return false, nil
+}
+
+func zipAESInScope(req ExtractRequest, files []*zip.File) (bool, error) {
+	a := build(files)
+	base := strings.Trim(req.Base, "/")
+	members := req.Members
+	if len(members) == 0 {
+		members = []string{base}
+	}
+	seen := map[string]bool{}
+	for _, m := range members {
+		for _, e := range a.Walk(m) {
+			if seen[e.Inner] {
+				continue
+			}
+			seen[e.Inner] = true
+			if !e.IsDir && !e.Symlink && e.Method == zipMethodAES {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }

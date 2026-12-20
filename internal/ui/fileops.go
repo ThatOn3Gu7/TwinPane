@@ -461,7 +461,7 @@ func (a *App) handleOpMsg(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case opExtractDoneMsg:
 		if s := lookup(m.id); s != nil && s.active() {
-			return a.finishExtract(s, m.res, m.parent, m.parentFocus), true
+			return a.finishExtract(s, m.res, m.parent, m.parentFocus, m.req), true
 		}
 		return nil, true
 	case opZipDoneMsg:
