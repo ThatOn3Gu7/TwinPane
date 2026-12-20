@@ -18,7 +18,9 @@ import (
 // little diagnostic detail, while leaking a token cannot be undone. TwinPane
 // itself never passes credentials on a command line (rclone reads its own
 // configuration; the environment is never logged), so these rules are defence
-// in depth for future flags, unusual paths and tool output.
+// in depth for future flags, unusual paths and tool output. The one
+// credential TwinPane does pass on a command line is an archive password
+// for 7-Zip (`-p…`), which rules (d) and RedactArgs mask.
 
 const redacted = "***"
 

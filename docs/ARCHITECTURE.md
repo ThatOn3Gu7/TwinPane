@@ -549,6 +549,24 @@ user's dump (`SIGSYS … 0x1b7`), and v0.3.1 passes edit, chooser, multi-file,
   folders are added; names are normalised by `cleanName`, which rejects
   absolute paths, drive letters, `..` and NUL. Rejected names go to
   `Unsafe`. Duplicates and encrypted entries are counted.
+
+**Locked archives (`zipcrypto.go`).** A ZIP entry with the encryption flag
+is decrypted by TwinPane itself: the traditional PKWARE "ZipCrypto" stream
+cipher (APPNOTE 6.x), whose three keys are seeded from the password and fed
+every plaintext byte. The 12-byte header in front of the data is decrypted
+first and its last byte checked against the entry's CRC-32 or MS-DOS time —
+that is what tells a right password from a wrong one, and it is all that is
+read by the password gate. `Extract` runs that gate before `prepareDest`
+when the caller set `RequirePassword`, so a missing or wrong password fails
+with `ErrEncrypted` / `ErrPassword` before the destination folder exists and
+the UI can prompt and run the same request again; without the flag the
+locked entries are simply reported and the open ones extracted, as before.
+WinZip AES (method 99) is not implemented and is handed to 7-Zip by
+`ExtractAny`, like 7Z and RAR; the password reaches 7-Zip as `-p…` on its
+command line (TwinPane's own log redacts it — see `internal/activity` — but
+it is visible in the process list while 7-Zip runs). The viewer asks from
+the index alone: a locked entry opens the password prompt before any read,
+and a rejected password reopens the prompt with the cached one forgotten.
 - Virtual paths are `<archive path>/<inner>` (`VirtualPath`/`InnerOf`), so
   panel navigation code (Open, Parent, focus by name) works unchanged.
 - `List` produces `fsys.Listing` rows, with `..` at the root pointing to the
@@ -1201,7 +1219,7 @@ when complete (via `ops.PlaceFile` for conflicts), links and special files
 are counted instead of created, and duplicates keep the first. 7-Zip runs
 via `proc` with closed stdin (`-bsp1` progress) into a staging folder
 `ops.TempPrefix+"x-*"` inside the destination, whose files are then placed
-with the same rules; encrypted archives fail fast instead of prompting.
+with the same rules.
 
 **Links in 7Z/RAR (`sevenzip_list.go`).** The staging folder is not enough
 on its own: 7-Zip writes there itself, so a link `d -> /etc` followed by a

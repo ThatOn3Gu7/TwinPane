@@ -308,7 +308,7 @@ func TestArchiveOperationsAreRecorded(t *testing.T) {
 	// Extract: into a folder, with an unsafe entry refused.
 	ext, _ := a.newSession("Extracting", 0, []string{filepath.Join(root, "out.zip")})
 	ext.to = filepath.Join(root, "out")
-	a.finishExtract(ext, archive.ExtractResult{Dest: filepath.Join(root, "out"), Files: 2, Dirs: 1, Bytes: 4096, Top: []string{"a.txt"}, Unsafe: 1}, "", "")
+	a.finishExtract(ext, archive.ExtractResult{Dest: filepath.Join(root, "out"), Files: 2, Dirs: 1, Bytes: 4096, Top: []string{"a.txt"}, Unsafe: 1}, "", "", archive.ExtractRequest{})
 
 	// Compress failure: never recorded as success.
 	bad, _ := a.newSession("Creating ZIP", 0, []string{filepath.Join(root, "big.bin")})

@@ -241,6 +241,11 @@ type App struct {
 	viewer *viewer    // built-in read-only file viewer
 	props  *propsView // Properties dialog
 
+	// locked archives: passwords typed in this session, keyed by
+	// archive path. Session only — never written to disk — and forgotten as
+	// soon as one is rejected.
+	arcPass map[string]string
+
 	// phase 6
 	lookPath     func(string) (string, error)
 	getenv       func(string) string

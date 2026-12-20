@@ -17,6 +17,9 @@ import (
 type lineInput struct {
 	runes []rune
 	pos   int // cursor position in runes
+	// masked hides what is typed (bullets instead of the runes): passwords
+	// must not be readable over someone's shoulder or in a recording.
+	masked bool
 	// binds is the active key binding set (nil keeps the defaults). The
 	// editing keys (the input section of keybinding.json) are looked up
 	// here, so a rebound cursor key works in every text field.
@@ -32,6 +35,13 @@ func newLineInput(s string) *lineInput {
 func (a *App) newInput(s string) *lineInput {
 	in := newLineInput(s)
 	in.binds = a.binds
+	return in
+}
+
+// newMaskedInput builds a field that hides what is typed (passwords).
+func (a *App) newMaskedInput(s string) *lineInput {
+	in := a.newInput(s)
+	in.masked = true
 	return in
 }
 
@@ -147,6 +157,10 @@ func (in *lineInput) View(th theme.Theme, w int) string {
 			break
 		}
 		ch := string(in.runes[i])
+		if in.masked {
+			ch = "\u2022" // • : one cell, whatever was typed
+			rw = 1
+		}
 		if i == in.pos {
 			b.WriteString(th.InputCursor.Render(ch))
 		} else {

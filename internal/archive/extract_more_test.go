@@ -416,7 +416,7 @@ func add7zLinks(t *testing.T, tool, dir, archive string, names ...string) {
 func version7zOf(t *testing.T, tool string) int {
 	t.Helper()
 	var out bytes.Buffer
-	exec7z(context.Background(), tool, []string{"i"}, t.TempDir(), Info{Format: Format7z}, func(r io.Reader) {
+	exec7z(context.Background(), tool, []string{"i"}, t.TempDir(), Info{Format: Format7z}, "", func(r io.Reader) {
 		io.Copy(&out, io.LimitReader(r, 4096))
 	})
 	for _, line := range strings.Split(out.String(), "\n") {
@@ -515,5 +515,125 @@ func TestExtract7zReal(t *testing.T) {
 	res = ExtractAny(context.Background(), ExtractRequest{Archive: plain, DestDir: dest}, ops.Hooks{})
 	if !errors.Is(res.Fatal, ErrNeeds7zip) {
 		t.Fatalf("no tool: %v", res.Fatal)
+	}
+}
+
+// A locked 7-Zip archive: no password and a wrong one are refused with the
+// typed errors (the UI prompts from them) and write nothing; the right one
+// extracts. The archive is made by 7-Zip itself, password "locked".
+func TestExtract7zPasswordReal(t *testing.T) {
+	tool := find7z(t)
+	root := t.TempDir()
+	src := filepath.Join(root, "src")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "x.txt"), []byte("hello7z\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	arc := filepath.Join(root, "locked.7z")
+	run7zCreate(t, tool, src, "a", "-bso0", "-bse0", "-plocked", arc, "x.txt")
+
+	run := func(name, password string, want error) {
+		t.Helper()
+		dest := filepath.Join(root, "out-"+name)
+		res := ExtractAny(context.Background(), ExtractRequest{
+			Archive: arc, DestDir: dest, SevenZip: tool, Password: password,
+		}, ops.Hooks{})
+		if !errors.Is(res.Fatal, want) {
+			t.Fatalf("%s: fatal = %v, want %v", name, res.Fatal, want)
+		}
+		if res.Files != 0 {
+			t.Fatalf("%s: extracted %d files", name, res.Files)
+		}
+		if b, err := os.ReadFile(filepath.Join(dest, "x.txt")); err == nil {
+			t.Fatalf("%s: written %q", name, b)
+		}
+	}
+	run("no password", "", ErrEncrypted)
+	run("wrong password", "nope", ErrPassword)
+
+	dest := filepath.Join(root, "out-ok")
+	res := ExtractAny(context.Background(), ExtractRequest{
+		Archive: arc, DestDir: dest, SevenZip: tool, Password: "locked",
+	}, ops.Hooks{})
+	if !res.OK() || res.Files != 1 {
+		t.Fatalf("right password: %s %+v %v", res.Summary(), res.Errors, res.Fatal)
+	}
+	b, err := os.ReadFile(filepath.Join(dest, "x.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b) != "hello7z\n" {
+		t.Fatalf("content: %q", b)
+	}
+}
+
+// A ZIP encrypted with WinZip AES (method 99) is decrypted by 7-Zip only:
+// without one it is refused, with one it asks for the password the same way
+// a 7Z archive does, and the right password extracts it.
+func TestExtractAesZipReal(t *testing.T) {
+	tool := find7z(t)
+	root := t.TempDir()
+	src := filepath.Join(root, "src")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "y.txt"), []byte("aes-data\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	arc := filepath.Join(root, "aes.zip")
+	run7zCreate(t, tool, src, "a", "-tzip", "-bso0", "-bse0", "-mem=AES256", "-paespass", arc, "y.txt")
+
+	// The index must recognise it: no native reader can open it.
+	a, err := Open(arc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Encrypted != 1 {
+		t.Fatalf("encrypted count: %d", a.Encrypted)
+	}
+	if _, _, err := a.OpenEntry("y.txt", "aespass"); !errors.Is(err, ErrNeeds7zip) {
+		t.Fatalf("viewing: %v", err)
+	}
+	if has, err := zipHasAES(ExtractRequest{Archive: arc}); err != nil || !has {
+		t.Fatalf("zipHasAES: %v %v", has, err)
+	}
+
+	// Without 7-Zip: refused, with the reason.
+	res := ExtractAny(context.Background(), ExtractRequest{Archive: arc, DestDir: filepath.Join(root, "out-no-tool")}, ops.Hooks{})
+	if !errors.Is(res.Fatal, ErrNeeds7zip) {
+		t.Fatalf("no tool: %v", res.Fatal)
+	}
+
+	// With 7-Zip: the password is asked for (ErrEncrypted), rejected
+	// (ErrPassword) and accepted, in that order.
+	for _, tc := range []struct {
+		name, password string
+		want           error
+	}{
+		{"no password", "", ErrEncrypted},
+		{"wrong password", "wrong", ErrPassword},
+	} {
+		dest := filepath.Join(root, "out-"+tc.name)
+		res := ExtractAny(context.Background(), ExtractRequest{
+			Archive: arc, DestDir: dest, SevenZip: tool, Password: tc.password,
+		}, ops.Hooks{})
+		if !errors.Is(res.Fatal, tc.want) {
+			t.Fatalf("%s: fatal = %v, want %v", tc.name, res.Fatal, tc.want)
+		}
+		if b, err := os.ReadFile(filepath.Join(dest, "y.txt")); err == nil {
+			t.Fatalf("%s: written %q", tc.name, b)
+		}
+	}
+	dest := filepath.Join(root, "out-ok")
+	res = ExtractAny(context.Background(), ExtractRequest{
+		Archive: arc, DestDir: dest, SevenZip: tool, Password: "aespass",
+	}, ops.Hooks{})
+	if !res.OK() || res.Files != 1 {
+		t.Fatalf("right password: %s %+v %v", res.Summary(), res.Errors, res.Fatal)
+	}
+	if b, err := os.ReadFile(filepath.Join(dest, "y.txt")); err != nil || string(b) != "aes-data\n" {
+		t.Fatalf("content: %q %v", b, err)
 	}
 }

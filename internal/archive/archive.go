@@ -32,7 +32,10 @@ import (
 
 // Errors returned for entries that cannot be read.
 var (
-	ErrEncrypted       = errors.New("the entry is encrypted (password-protected ZIP entries are not supported)")
+	// ErrEncrypted means a password is needed: the entry cannot be opened
+	// without one. ErrPassword means a password was tried and rejected.
+	ErrEncrypted       = errors.New("this archive is password-protected")
+	ErrPassword        = errors.New("that password did not open this archive")
 	ErrUnsupported     = errors.New("the entry uses an unsupported compression method")
 	ErrUnsupportedType = errors.New("the archive entry has an unsupported type")
 	ErrNotFound        = errors.New("entry not found in the archive (has the archive changed?)")
@@ -90,8 +93,15 @@ func (e *Entry) MethodName() string {
 	return fmt.Sprintf("method %d (unsupported)", e.Method)
 }
 
-// Supported reports whether TwinPane can read the entry's data.
-func (e *Entry) Supported() error {
+// Supported reports whether TwinPane can read the entry's data without a
+// password.
+func (e *Entry) Supported() error { return e.CanRead("") }
+
+// CanRead reports whether the entry's data can be read with the given
+// password ("" when none is available). Encrypted entries need one, WinZip
+// AES needs 7-Zip whatever the password, and folders and links are never
+// "read".
+func (e *Entry) CanRead(password string) error {
 	if e.Format == FormatTAR {
 		switch {
 		case e.IsDir:
@@ -109,7 +119,9 @@ func (e *Entry) Supported() error {
 		return ErrIsDir
 	case e.Symlink:
 		return ErrSymlink
-	case e.Encrypted:
+	case e.Encrypted && e.Method == zipMethodAES:
+		return ErrNeeds7zip
+	case e.Encrypted && password == "":
 		return ErrEncrypted
 	case e.Method != zip.Store && e.Method != zip.Deflate:
 		return ErrUnsupported
@@ -522,10 +534,11 @@ func (a *Archive) FsysEntry(e *Entry) fsys.Entry {
 
 // ---- reading entries -----------------------------------------------------------
 
-// OpenEntry opens the data of the file at inner for reading. The archive is
-// reopened; the caller must Close the result (which closes the archive).
-// The returned reader reports format-specific errors when the entry is damaged.
-func (a *Archive) OpenEntry(inner string) (io.ReadCloser, *Entry, error) {
+// OpenEntry opens the data of the file at inner for reading, with password
+// "" for an unencrypted archive. The archive is reopened; the caller must
+// Close the result (which closes the archive). The returned reader reports
+// format-specific errors when the entry is damaged.
+func (a *Archive) OpenEntry(inner, password string) (io.ReadCloser, *Entry, error) {
 	e, ok := a.Lookup(inner)
 	if !ok {
 		return nil, nil, ErrNotFound
@@ -533,7 +546,7 @@ func (a *Archive) OpenEntry(inner string) (io.ReadCloser, *Entry, error) {
 	if e.Symlink {
 		return nil, e, ErrSymlink
 	}
-	if err := e.Supported(); err != nil {
+	if err := e.CanRead(password); err != nil {
 		return nil, e, err
 	}
 	if a.Format.Format == FormatTAR {
@@ -548,6 +561,20 @@ func (a *Archive) OpenEntry(inner string) (io.ReadCloser, *Entry, error) {
 	if f == nil {
 		zr.Close()
 		return nil, e, ErrNotFound
+	}
+	if e.Encrypted {
+		// The local header offset is read through zr, so take it before
+		// closing; decryption opens the archive file on its own.
+		off, err := f.DataOffset()
+		zr.Close()
+		if err != nil {
+			return nil, e, err
+		}
+		rc, err := openZipCrypto(a.Path, off, f, password, false)
+		if err != nil {
+			return nil, e, err
+		}
+		return rc, e, nil
 	}
 	rc, err := f.Open()
 	if err != nil {
